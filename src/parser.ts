@@ -7,11 +7,13 @@ interface ParseData {
   date: Moment;
 }
 
-// TODO rename these to remove 'prefix'
-const FULL_DATE_PREFIX = /(\d{4})[-.]?(0[1-9]|1[0-2])[-.]?(0[1-9]|[12][0-9]|3[01])/;
-const MONTH_PREFIX = /(\d{4})[-.]?(0[1-9]|1[0-2])/;
+// A loose guess only reads a date at the very start of the name
+// ("2025-03-14 standup"), or a name that is nothing but a year ("2025").
+// Digits elsewhere ("IMG_1234", "Trip 2025") are not a date.
+const FULL_DATE_PREFIX = /^(\d{4})[-.]?(0[1-9]|1[0-2])[-.]?(0[1-9]|[12][0-9]|3[01])/;
+const MONTH_PREFIX = /^(\d{4})[-.]?(0[1-9]|1[0-2])/;
 // const WEEK_PREFIX = /(\d{4})[-. ]?W(\d{2})/;
-const YEAR_PREFIX = /(\d{4})/;
+const YEAR_ONLY = /^(\d{4})$/;
 
 export function getLooselyMatchedDate(inputStr: string): ParseData | null {
   // TODO: include 'unparsed characters' in match data
@@ -54,7 +56,7 @@ export function getLooselyMatchedDate(inputStr: string): ParseData | null {
   //   };
   // }
 
-  const yearExp = YEAR_PREFIX.exec(inputStr);
+  const yearExp = YEAR_ONLY.exec(inputStr);
   if (yearExp) {
     return {
       date: window.moment({

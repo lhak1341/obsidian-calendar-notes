@@ -58,13 +58,3 @@ export function findStartupNoteConfig(
   }
   return null;
 }
-
-export function clearStartupNote(settings: ISettings): ISettings {
-  for (const granularity of granularities) {
-    const config = settings[granularity];
-    if (config?.openAtStartup) {
-      config.openAtStartup = false;
-    }
-  }
-  return settings;
-}

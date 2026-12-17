@@ -83,6 +83,12 @@ function matchByLooseGuess(input: MatchInput): PeriodicNoteCachedMetadata | null
   };
 }
 
+// Periodic notes are markdown files. Everything else (images, PDFs, canvases)
+// is skipped before any date parsing, which keeps indexing a large vault cheap.
+export function isNoteCandidate(extension: string): boolean {
+  return extension === "md";
+}
+
 /**
  * Given a file and the active granularities, decide which periodic note (if
  * any) it matches. Stateless: the same input always gives the same answer,
@@ -94,6 +100,8 @@ export function decide(
   settings: ISettings,
   activeGranularities: Granularity[]
 ): PeriodicNoteCachedMetadata | null {
+  if (!isNoteCandidate(input.extension)) return null;
+
   const frontmatterMatch = matchByFrontmatter(input, settings, activeGranularities);
   if (frontmatterMatch) return frontmatterMatch;
 
@@ -125,8 +133,8 @@ export function shouldSeedEmptyNote(
 
 export interface Resolution {
   match: PeriodicNoteCachedMetadata | null;
-  // The entry was added or differs from what the index held. Listeners hear
-  // about changes only.
+  // The entry was added, removed, or differs from what the index held.
+  // Listeners hear about changes only.
   changed: boolean;
   // The file is a blank note to fill from its template. Independent of
   // `changed`: it depends on the event and the file, not on the index.
@@ -149,8 +157,8 @@ export function resolveFile(
 
   const match = decide(input, settings, active);
   if (!match) {
-    index.remove(input.path);
-    return { match: null, changed: false, seed: false };
+    const removed = index.remove(input.path);
+    return { match: null, changed: removed, seed: false };
   }
 
   const changed = index.set(match);

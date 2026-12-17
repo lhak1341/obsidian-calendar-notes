@@ -7,7 +7,15 @@ Repo-specific gotchas below.
   `X ERRORS` count in the COMPLETED summary — a clean esbuild pass doesn't mean lint passed.
 - `bun run dev` silently writes build output to `undefined.obsidian/` in the repo root if
   `TEST_VAULT` isn't set. Set it to a trailing-slash vault path.
-- `src/settings/` is Svelte 4 (`export let`, `$:`); the calendar UI is Svelte 5 runes.
+- Live checks go to the git-ignored test vault `calendar-notes-test-vault/` in the repo
+  root (vault name `calendar-notes-test-vault`; open it in Obsidian once per machine).
+  `bun run deploy` targets the real vault, so deploy with
+  `bun run build && OBSIDIAN_VAULT_DIR="$PWD/calendar-notes-test-vault/.obsidian/plugins" bun run scripts/deploy.mjs`,
+  then `obsidian vault=calendar-notes-test-vault plugin:reload id=obsidian-calendar-notes`.
+- The settings tab (`src/settings/index.ts`) is declarative `getSettingDefinitions()`, no
+  Svelte; every control key routes through `src/settings/controlKeys.ts`. Never call
+  `update()` from a keystroke: it rebuilds the row and drops the input being typed in.
+  `src/timeline/` is Svelte 4 (`export let`, `$:`); the calendar UI is Svelte 5 runes.
   Don't mix syntax within either area.
 - `vitest.config.ts` runs jsdom globally and aliases `obsidian` to an empty
   `src/__mocks__/obsidian.ts`, so code that reaches `instanceof TFile` or `new Notice`
@@ -27,7 +35,7 @@ Repo-specific gotchas below.
   `periodic-notes:empty-note-created` event (-> `seedNoteFromTemplate`). Hook
   creation-time behavior (template, rollover, write order) there, not in `main.ts`.
   The Obsidian side of the ports is `src/obsidianNoteCreationPorts.ts` (forwards only).
-- The settings UI edits the store's settings object in place (`writableDerived` in
-  `PeriodicGroup.svelte`), so never keep a reference as "previous settings" — compare a
+- The settings UI edits the store's settings object in place (`writeControl` in
+  `controlKeys.ts`), so never keep a reference as "previous settings" — compare a
   fingerprint or clone (`createSettingsEffectsTracker`). Live-check settings logic with
   `p.settings.update(s => { s.day.folder = "x"; return s })`; spread-copies hide the bug.

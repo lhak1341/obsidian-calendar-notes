@@ -1,6 +1,6 @@
 import "obsidian";
 import type { ILocaleOverride, IWeekStartOption } from "./settings/localization";
-import type { Granularity, PeriodicNoteCachedMetadata } from "./types";
+import type { PeriodicNoteCachedMetadata } from "./types";
 
 declare module "obsidian" {
   export interface Workspace extends Events {
@@ -10,9 +10,11 @@ declare module "obsidian" {
       /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
       ctx?: any
     ): EventRef;
+    // Paths whose index entry was added, changed or removed; null after a
+    // full (re)build of the index.
     on(
-      name: "periodic-notes:resolve",
-      callback: (granularity: Granularity, file: TFile) => void,
+      name: "periodic-notes:index-changed",
+      callback: (paths: string[] | null) => void,
       /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
       ctx?: any
     ): EventRef;

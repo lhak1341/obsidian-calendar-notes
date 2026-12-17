@@ -2,8 +2,10 @@
   min-width: 40vw;
 }
 
-.periodic-notes-granularity-section {
-  margin-bottom: var(--size-4-4);
+.periodic-notes-format-warning {
+  color: var(--text-muted);
+  font-size: 80%;
+  margin-top: 0.6em;
 }
 
 .settings-banner {

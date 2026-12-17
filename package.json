@@ -19,14 +19,11 @@
     "t": ""
   },
   "dependencies": {
-    "lodash": "4.18.1",
     "obsidian": "1.13.1",
-    "svelte": "5.56.9",
-    "svelte-writable-derived": "3.1.1"
+    "svelte": "5.56.9"
   },
   "devDependencies": {
     "@tsconfig/svelte": "5.0.8",
-    "@types/lodash": "4.17.25",
     "@types/moment": "2.13.0",
     "@types/node": "26.2.0",
     "@typescript-eslint/eslint-plugin": "8.67.0",

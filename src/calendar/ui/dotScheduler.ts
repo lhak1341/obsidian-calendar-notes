@@ -9,26 +9,33 @@ export interface DotCell {
   note: TFile | null;
 }
 
-// A newer computeDots() call can resolve before an older one (getDots is
-// async, I/O-bound, unordered). Without a generation guard, the older run's
-// result can overwrite the newer one's after both resolve.
+// getDots is async and I/O-bound, so a newer computation for a cell can
+// resolve before an older one. Each cell keeps the token of its latest
+// computation; a result whose token is stale is left out, so an older read
+// never overwrites a newer one. Tokens are per cell, so recomputing one cell
+// (a note was edited) does not cancel the others.
 export function createDotScheduler() {
-  let generation = 0;
+  const latest = new Map<string, number>();
+  let nextToken = 0;
 
   return async function computeDots(
     cells: DotCell[],
     getDots: GetDots
-  ): Promise<Record<string, CalendarDot[]> | null> {
-    const myGeneration = ++generation;
-    const newDots: Record<string, CalendarDot[]> = {};
+  ): Promise<Record<string, CalendarDot[]>> {
+    const runs = cells.map((cell) => {
+      const token = ++nextToken;
+      latest.set(cell.uid, token);
+      return { cell, token };
+    });
+    const fresh: Record<string, CalendarDot[]> = {};
 
     await Promise.all(
-      cells.map(async (cell) => {
-        newDots[cell.uid] = await getDots(cell.date, cell.note);
+      runs.map(async ({ cell, token }) => {
+        const dots = await getDots(cell.date, cell.note);
+        if (latest.get(cell.uid) === token) fresh[cell.uid] = dots;
       })
     );
 
-    if (myGeneration !== generation) return null;
-    return newDots;
+    return fresh;
   };
 }

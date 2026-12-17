@@ -58,8 +58,9 @@ describe("PeriodicNoteIndex", () => {
   it("forgets a removed note everywhere", () => {
     const index = new PeriodicNoteIndex();
     index.set(entry("a.md", "2024-01-15"));
-    index.remove("a.md");
 
+    expect(index.remove("a.md")).toBe(true);
+    expect(index.remove("a.md")).toBe(false);
     expect(index.pathForPeriod("day", moment("2024-01-15"))).toBeNull();
     expect(index.find("a.md")).toBeNull();
     expect(index.size()).toBe(0);
@@ -79,8 +80,8 @@ describe("PeriodicNoteIndex", () => {
     index.set(entry("daily/a.md", "2024-01-15"));
     index.set(entry("daily/b.md", "2024-01-16"));
     index.set(entry("daily-old/c.md", "2024-01-17"));
-    index.removeUnder("daily");
 
+    expect(index.removeUnder("daily").sort()).toEqual(["daily/a.md", "daily/b.md"]);
     expect(index.size()).toBe(1);
     expect(index.find("daily-old/c.md")).not.toBeNull();
   });

@@ -1,4 +1,4 @@
-import { ItemView, WorkspaceLeaf } from "obsidian";
+import { ItemView, WorkspaceLeaf, type HoverParent, type HoverPopover } from "obsidian";
 import { mount, unmount } from "svelte";
 
 import type { IPeriodicNoteController } from "src/types";
@@ -6,7 +6,9 @@ import type { IPeriodicNoteController } from "src/types";
 import { VIEW_TYPE_CALENDAR } from "./constants";
 import CalendarPane from "./ui/CalendarPane.svelte";
 
-export class CalendarView extends ItemView {
+export class CalendarView extends ItemView implements HoverParent {
+  hoverPopover: HoverPopover | null = null;
+
   private component: Record<string, unknown> | null = null;
 
   constructor(
@@ -31,7 +33,7 @@ export class CalendarView extends ItemView {
   async onOpen(): Promise<void> {
     this.component = mount(CalendarPane, {
       target: this.contentEl,
-      props: { plugin: this.plugin },
+      props: { plugin: this.plugin, hoverParent: this },
     });
   }
 

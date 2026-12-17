@@ -43,24 +43,26 @@ export class PeriodicNoteIndex {
     return true;
   }
 
-  remove(path: string): void {
+  // Returns whether there was an entry to remove.
+  remove(path: string): boolean {
     const prev = this.byPath.get(path);
-    if (!prev) return;
+    if (!prev) return false;
     this.byPath.delete(path);
-    if (!prev.matchData.exact) return;
+    if (!prev.matchData.exact) return true;
 
     const key = periodKey(prev.granularity, prev.date);
     const paths = this.exactByPeriod.get(key)?.filter((p) => p !== path);
     if (paths?.length) this.exactByPeriod.set(key, paths);
     else this.exactByPeriod.delete(key);
+    return true;
   }
 
-  // A deleted folder takes its notes with it.
-  removeUnder(folderPath: string): void {
+  // A deleted folder takes its notes with it. Returns the removed paths.
+  removeUnder(folderPath: string): string[] {
     const prefix = `${folderPath}/`;
-    for (const path of [...this.byPath.keys()]) {
-      if (path.startsWith(prefix)) this.remove(path);
-    }
+    const removed = [...this.byPath.keys()].filter((path) => path.startsWith(prefix));
+    for (const path of removed) this.remove(path);
+    return removed;
   }
 
   clear(): void {

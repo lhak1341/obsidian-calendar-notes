@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Moment } from "moment";
   import type { TFile } from "obsidian";
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { isMetaPressed } from "src/utils";
 
   import { createDotScheduler, type DotCell } from "./dotScheduler";
@@ -35,8 +35,8 @@
     getNoteForWeek?: (date: Moment) => TFile | null;
     onClickDay?: (date: Moment, isMetaPressed: boolean) => void;
     onClickWeek?: (date: Moment, isMetaPressed: boolean) => void;
-    onHoverDay?: (date: Moment, target: EventTarget) => void;
-    onHoverWeek?: (date: Moment, target: EventTarget) => void;
+    onHoverDay?: (date: Moment, event: PointerEvent) => void;
+    onHoverWeek?: (date: Moment, event: PointerEvent) => void;
     onContextMenuDay?: (date: Moment, event: MouseEvent) => void;
     onContextMenuWeek?: (date: Moment, event: MouseEvent) => void;
   } = $props();
@@ -44,9 +44,22 @@
   // ── Local state ────────────────────────────────────────────────────────────
   let dotsByDate = $state<Record<string, CalendarDot[]>>({});
   let refreshTick = $state(0);
+  // The note path each cell's dots were last computed from (not reactive).
+  let computedFrom: Record<string, string | null> = {};
 
-  export function refresh() {
-    refreshTick++;
+  // paths null: recompute every cell. Otherwise recompute only the cells
+  // whose note is one of `paths`, or whose note appeared, went or moved.
+  export function refresh(paths: string[] | null = null) {
+    if (paths === null) {
+      refreshTick++;
+      return;
+    }
+    const changed = new Set(paths);
+    const stale = untrack(currentCells).filter((cell) => {
+      const path = cell.note?.path ?? null;
+      return path !== (computedFrom[cell.uid] ?? null) || (path !== null && changed.has(path));
+    });
+    if (stale.length) runDots(stale, untrack(() => getDots), false);
   }
 
   // ── Derived ────────────────────────────────────────────────────────────────
@@ -81,9 +94,7 @@
   // ── Dot computation ────────────────────────────────────────────────────────
   const computeDots = createDotScheduler();
 
-  $effect(() => {
-    void refreshTick;
-
+  function currentCells(): DotCell[] {
     const dayCells: DotCell[] = weeks
       .flatMap((w: { weekNum: number; days: Moment[] }) => w.days)
       .map((date: Moment) => ({ uid: dayUID(date), date, note: getNoteForDate(date) }));
@@ -93,9 +104,28 @@
       return { uid: weekUID(weekDate), date: weekDate, note: getNoteForWeek(weekDate) };
     });
 
-    computeDots([...dayCells, ...weekCells], getDots).then((result) => {
-      if (result) dotsByDate = result;
+    return [...dayCells, ...weekCells];
+  }
+
+  // A full run also drops the dots of cells no longer on screen.
+  function runDots(cells: DotCell[], source: GetDots, full: boolean) {
+    for (const cell of cells) computedFrom[cell.uid] = cell.note?.path ?? null;
+    computeDots(cells, source).then((fresh) => {
+      const merged = { ...dotsByDate, ...fresh };
+      if (!full) {
+        dotsByDate = merged;
+        return;
+      }
+      const onScreen = new Set(cells.map((cell) => cell.uid));
+      dotsByDate = Object.fromEntries(Object.entries(merged).filter(([uid]) => onScreen.has(uid)));
     });
+  }
+
+  $effect(() => {
+    void refreshTick;
+    const cells = currentCells();
+    const source = getDots;
+    untrack(() => runDots(cells, source, true));
   });
 
   // ── Heartbeat: keep today current ─────────────────────────────────────────
@@ -187,7 +217,7 @@
                 class:active={selectedId === weekUID(weekDate)}
                 onclick={(e) => onClickWeek?.(weekDate.clone().weekday(0), isMetaPressed(e))}
                 oncontextmenu={(e) => { e.preventDefault(); onContextMenuWeek?.(weekDate, e); }}
-                onpointerenter={(e) => onHoverWeek?.(weekDate, e.target!)}
+                onpointerenter={(e) => onHoverWeek?.(weekDate, e)}
                 role="button"
                 tabindex="0"
                 onkeydown={(e) => e.key === "Enter" && onClickWeek?.(weekDate.clone().weekday(0), false)}
@@ -209,7 +239,7 @@
                 class:adjacent-month={!date.isSame(displayedMonth, "month")}
                 onclick={(e) => onClickDay?.(date, isMetaPressed(e))}
                 oncontextmenu={(e) => { e.preventDefault(); onContextMenuDay?.(date, e); }}
-                onpointerenter={(e) => onHoverDay?.(date, e.target!)}
+                onpointerenter={(e) => onHoverDay?.(date, e)}
                 role="button"
                 tabindex="0"
                 onkeydown={(e) => e.key === "Enter" && onClickDay?.(date, false)}

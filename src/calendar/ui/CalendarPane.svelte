@@ -1,23 +1,27 @@
 <script lang="ts">
   import type { Moment } from "moment";
-  import { Menu } from "obsidian";
-  import type { TFile } from "obsidian";
+  import { Menu, type HoverParent, type TFile } from "obsidian";
   import { onDestroy, onMount, untrack } from "svelte";
 
   import { displayConfigs } from "src/granularity";
   import { DEFAULT_SETTINGS } from "src/settings/defaults";
   import type { Granularity, IPeriodicNoteController, ISettings } from "src/types";
+  import { HOVER_SOURCE_CALENDAR, VIEW_TYPE_CALENDAR } from "../constants";
   import { createWordCountSource } from "../sources/wordCount";
   import Calendar from "./Calendar.svelte";
-  import { openWithConfirm } from "./openWithConfirm";
+  import { askInModal } from "./confirmModal";
+  import { createOpenWithConfirm } from "./openWithConfirm";
   import { dayUID, weekUID } from "./types";
 
   // ── Props ──────────────────────────────────────────────────────────────────
-  let { plugin }: { plugin: IPeriodicNoteController } = $props();
+  let { plugin, hoverParent }: { plugin: IPeriodicNoteController; hoverParent: HoverParent } =
+    $props();
 
-  // untrack: plugin is a stable reference that never changes — these top-level
-  // reads are intentionally non-reactive.
+  // untrack: plugin and hoverParent are stable references that never change —
+  // these top-level reads are intentionally non-reactive.
   const p = untrack(() => plugin);
+  const hover = untrack(() => hoverParent);
+  const openWithConfirm = createOpenWithConfirm(askInModal(p.app));
 
   // ── Settings ───────────────────────────────────────────────────────────────
   let showWeekNums = $state(DEFAULT_SETTINGS.showWeekNums);
@@ -50,28 +54,24 @@
   }
 
   // ── Event subscriptions ────────────────────────────────────────────────────
+  // Which notes exist comes from the index, after it has changed, so a cell
+  // never reads a stale index. An edit only changes the word count of that
+  // one note; the calendar rereads it only if it is on screen.
   const leafRef = p.app.workspace.on("active-leaf-change", syncSelectedId);
-  const modifyRef = p.app.vault.on("modify", () => calendarRef?.refresh());
-  const createRef = p.app.vault.on("create", () => calendarRef?.refresh());
-  const deleteRef = p.app.vault.on("delete", () => calendarRef?.refresh());
-  const renameRef = p.app.vault.on("rename", () => calendarRef?.refresh());
+  const indexRef = p.app.workspace.on("periodic-notes:index-changed", (paths) => {
+    calendarRef?.refresh(paths);
+    syncSelectedId();
+  });
+  const modifyRef = p.app.vault.on("modify", (file) => calendarRef?.refresh([file.path]));
 
   onDestroy(() => {
     unsubSettings();
     p.app.workspace.offref(leafRef);
+    p.app.workspace.offref(indexRef);
     p.app.vault.offref(modifyRef);
-    p.app.vault.offref(createRef);
-    p.app.vault.offref(deleteRef);
-    p.app.vault.offref(renameRef);
   });
 
-  // After the cache's onLayoutReady has run and indexed the vault, trigger a
-  // dot refresh. Callbacks are queued in registration order, so the cache's
-  // callback fires first, then ours.
-  onMount(() => {
-    p.app.workspace.onLayoutReady(() => calendarRef?.refresh());
-    syncSelectedId();
-  });
+  onMount(syncSelectedId);
 
   // ── Calendar cells: day and week ───────────────────────────────────────────
   type CellGranularity = Extract<Granularity, "day" | "week">;
@@ -89,19 +89,36 @@
       selectedId = uidFor[granularity](date);
   }
 
+  // Our Open/Create item, then, for an existing note, the items Obsidian and
+  // other plugins add to a file's menu (rename, delete, reveal, ...).
   function handleContextMenu(granularity: CellGranularity, date: Moment, event: MouseEvent) {
     const { periodicity } = displayConfigs[granularity];
-    const exists = !!getNote(granularity, date);
+    const note = getNote(granularity, date);
     const menu = new Menu();
     menu.addItem((item) =>
       item
-        .setTitle(`${exists ? "Open" : "Create"} ${periodicity} note`)
-        .setIcon(exists ? "file" : "file-plus")
+        .setTitle(`${note ? "Open" : "Create"} ${periodicity} note`)
+        .setIcon(note ? "file" : "file-plus")
         .onClick(() => {
           plugin.openPeriodicNote(granularity, date);
         })
     );
+    if (note) p.app.workspace.trigger("file-menu", menu, note, VIEW_TYPE_CALENDAR);
     menu.showAtMouseEvent(event);
+  }
+
+  // Page preview of an existing note, under the user's Page preview settings.
+  function handleHover(granularity: CellGranularity, date: Moment, event: PointerEvent) {
+    const note = getNote(granularity, date);
+    if (!note || !(event.currentTarget instanceof HTMLElement)) return;
+    p.app.workspace.trigger("hover-link", {
+      event,
+      source: HOVER_SOURCE_CALENDAR,
+      hoverParent: hover,
+      targetEl: event.currentTarget,
+      linktext: note.path,
+      sourcePath: "",
+    });
   }
 </script>
 
@@ -117,4 +134,6 @@
   onClickWeek={(date, inNewSplit) => handleClick("week", date, inNewSplit)}
   onContextMenuDay={(date, event) => handleContextMenu("day", date, event)}
   onContextMenuWeek={(date, event) => handleContextMenu("week", date, event)}
+  onHoverDay={(date, event) => handleHover("day", date, event)}
+  onHoverWeek={(date, event) => handleHover("week", date, event)}
 />

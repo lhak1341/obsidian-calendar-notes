@@ -5,7 +5,7 @@ import obsidianmd from "eslint-plugin-obsidianmd";
 
 export default [
   {
-    ignores: ["node_modules/**", "main.js", ".yarn/**", "undefined.obsidian/**", "vitest.config.ts"],
+    ignores: ["node_modules/**", "main.js", ".yarn/**", "undefined.obsidian/**", "vitest.config.ts", "temp/**", "calendar-notes-test-vault/**"],
   },
   {
     files: ["**/*.ts"],

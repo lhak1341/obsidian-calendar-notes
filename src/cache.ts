@@ -10,7 +10,7 @@ import {
 } from "obsidian";
 import { get, type Readable } from "svelte/store";
 
-import { resolveFile, type MatchInput, type ResolveReason } from "./cacheDecision";
+import { isNoteCandidate, resolveFile, type MatchInput, type ResolveReason } from "./cacheDecision";
 import { folderLookupPath } from "./folderRule";
 import { activeGranularities } from "./granularity";
 import { PeriodicNoteIndex } from "./periodicNoteIndex";
@@ -25,6 +25,8 @@ import {
 
 // Feeds the PeriodicNoteIndex from vault and metadata events. The decision of
 // what a file is lives in cacheDecision.decide; the queries live in the index.
+// Every change to the index is announced once as `periodic-notes:index-changed`
+// with the affected paths, or with null after a full (re)build.
 export class PeriodicNotesCache extends Component implements INoteIndex {
   private index = new PeriodicNoteIndex();
 
@@ -34,11 +36,7 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
     this.app.workspace.onLayoutReady(() => {
       console.info("[Periodic Notes] initializing cache");
       this.initialize();
-      this.registerEvent(
-        this.app.vault.on("create", (file) => {
-          if (file instanceof TFile) this.update(file, "create");
-        })
-      );
+      this.registerEvent(this.app.vault.on("create", this.resolveCreate, this));
       this.registerEvent(this.app.vault.on("rename", this.resolveRename, this));
       this.registerEvent(this.app.vault.on("delete", this.resolveDelete, this));
       this.registerEvent(
@@ -73,6 +71,11 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
 
       this.recurseChildren(rootFolder, (file) => this.update(file, "initialize"));
     }
+    this.announce(null);
+  }
+
+  private announce(paths: string[] | null): void {
+    this.app.workspace.trigger("periodic-notes:index-changed", paths);
   }
 
   private frontmatterOf(file: TFile, cache?: CachedMetadata | null): MatchInput["frontmatter"] {
@@ -91,28 +94,40 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
   private resolveChangedMetadata(file: TFile, _data: string, cache: CachedMetadata): void {
     const frontmatter = this.frontmatterOf(file, cache);
     if (!this.index.find(file.path) && Object.keys(frontmatter).length === 0) return;
-    this.update(file, "metadata", frontmatter);
+    if (this.update(file, "metadata", frontmatter)) this.announce([file.path]);
+  }
+
+  private resolveCreate(file: TAbstractFile): void {
+    if (file instanceof TFile && this.update(file, "create")) this.announce([file.path]);
   }
 
   private resolveRename(file: TAbstractFile, oldPath: string): void {
     if (file instanceof TFile) {
-      this.index.remove(oldPath);
-      this.update(file, "rename");
+      const removed = this.index.remove(oldPath);
+      const added = this.update(file, "rename");
+      if (removed || added) this.announce([oldPath, file.path]);
     }
   }
 
   private resolveDelete(file: TAbstractFile): void {
-    if (file instanceof TFile) this.index.remove(file.path);
-    else this.index.removeUnder(file.path);
+    const removed =
+      file instanceof TFile
+        ? this.index.remove(file.path)
+          ? [file.path]
+          : []
+        : this.index.removeUnder(file.path);
+    if (removed.length) this.announce(removed);
   }
 
   // Re-decide what this file is and bring the index in line, whatever event
-  // got us here. Fires `periodic-notes:resolve` only when the entry changed.
+  // got us here. Returns whether the index changed; the caller announces it.
   private update(
     file: TFile,
     reason: ResolveReason,
-    frontmatter: MatchInput["frontmatter"] = this.frontmatterOf(file)
-  ): void {
+    frontmatter?: MatchInput["frontmatter"]
+  ): boolean {
+    // Checked before the frontmatter lookup: most of a vault is not a note.
+    if (!isNoteCandidate(file.extension)) return false;
     const { match, changed, seed } = resolveFile(
       this.index,
       {
@@ -120,15 +135,13 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
         basename: file.basename,
         extension: file.extension,
         size: file.stat.size,
-        frontmatter,
+        frontmatter: frontmatter ?? this.frontmatterOf(file),
       },
       get(this.settingsStore),
       reason
     );
-    if (!match) return;
-
-    if (changed) this.app.workspace.trigger("periodic-notes:resolve", match.granularity, file);
-    if (seed) this.app.workspace.trigger("periodic-notes:empty-note-created", file, match);
+    if (match && seed) this.app.workspace.trigger("periodic-notes:empty-note-created", file, match);
+    return changed;
   }
 
   public getPeriodicNote(granularity: Granularity, targetDate: Moment): TFile | null {

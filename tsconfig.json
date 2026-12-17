@@ -12,5 +12,6 @@
     "ignoreDeprecations": "6.0",
     "lib": ["dom", "es5", "scripthost", "es2015", "es2016", "es2019", "es2020"]
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules", "temp", "calendar-notes-test-vault"]
 }

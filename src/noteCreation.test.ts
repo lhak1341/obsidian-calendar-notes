@@ -267,7 +267,7 @@ describe("rollover source with real decide and index", () => {
       day: { enabled: true, openAtStartup: false, format: "YYYY-MM-DD", folder: "" },
     };
     const index = new PeriodicNoteIndex();
-    for (const basename of ["2026-07-01", "Meeting 2026-07-04"]) {
+    for (const basename of ["2026-07-01", "2026-07-04 Meeting"]) {
       const match = decide(
         { path: `${basename}.md`, basename, extension: "md", size: 10, frontmatter: {} },
         settings,
@@ -275,11 +275,11 @@ describe("rollover source with real decide and index", () => {
       );
       if (match) index.set(match);
     }
-    expect(index.find("Meeting 2026-07-04.md")?.matchData.exact).toBe(false);
+    expect(index.find("2026-07-04 Meeting.md")?.matchData.exact).toBe(false);
 
     const sources: Record<string, string> = {
       "2026-07-01.md": "# Plan\n- [ ] Real task",
-      "Meeting 2026-07-04.md": "# Plan\n- [ ] Not a daily task",
+      "2026-07-04 Meeting.md": "# Plan\n- [ ] Not a daily task",
     };
     const ports = makePorts({
       findNearestBeforePath: (date) => index.findNearestBefore("day", date)?.filePath ?? null,

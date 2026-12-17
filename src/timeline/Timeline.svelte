@@ -76,7 +76,7 @@
   onMount(() => {
     plugin.registerEvent(plugin.app.workspace.on("file-open", updateView));
     plugin.registerEvent(
-      plugin.app.workspace.on("periodic-notes:resolve", updateView)
+      plugin.app.workspace.on("periodic-notes:index-changed", () => updateView())
     );
     plugin.registerEvent(
       plugin.app.workspace.on(

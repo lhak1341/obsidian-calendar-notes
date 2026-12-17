@@ -14,6 +14,7 @@ main.js
 
 .claude/
 temp/
+calendar-notes-test-vault/
 .fallow/
 
 # Graphify: a local build output, rebuilt by the post-commit hook (graphify hook install)

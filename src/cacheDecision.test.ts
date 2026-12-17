@@ -54,7 +54,7 @@ describe("decide", () => {
     });
 
     const match = decide(
-      input({ path: "Notes about 20240115 stuff.md", basename: "Notes about 20240115 stuff" }),
+      input({ path: "20240115 notes about stuff.md", basename: "20240115 notes about stuff" }),
       settings,
       ["day"]
     );
@@ -262,14 +262,29 @@ describe("resolveFile", () => {
     expect(resolveFile(index, daily({ size: 5 }), settings, "metadata").changed).toBe(false);
   });
 
-  it("drops the entry when the file no longer matches", () => {
+  it("drops the entry when the file no longer matches, and reports the change", () => {
     const index = new PeriodicNoteIndex();
     resolveFile(index, daily({ size: 5 }), settings, "initialize");
 
     const r = resolveFile(index, input({ path: "2024-01-15.md", basename: "notes" }), settings, "rename");
 
     expect(r.match).toBeNull();
+    expect(r.changed).toBe(true);
     expect(index.find("2024-01-15.md")).toBeNull();
+  });
+
+  it("reports no change for a file that neither matches nor was indexed", () => {
+    const r = resolveFile(new PeriodicNoteIndex(), input({ path: "notes.md", basename: "notes" }), settings, "create");
+
+    expect(r).toEqual({ match: null, changed: false, seed: false });
+  });
+
+  it("never indexes a file that is not markdown, even with a matching name", () => {
+    const index = new PeriodicNoteIndex();
+    const image = daily({ path: "2024-01-15.png", extension: "png", size: 5 });
+
+    expect(resolveFile(index, image, settings, "initialize").match).toBeNull();
+    expect(index.find("2024-01-15.png")).toBeNull();
   });
 
   it("seeds a blank strict note on create, even when the entry was already indexed", () => {
@@ -287,7 +302,7 @@ describe("resolveFile", () => {
       expect(resolveFile(new PeriodicNoteIndex(), daily({ size: 0 }), settings, reason).seed).toBe(false);
     }
     expect(resolveFile(new PeriodicNoteIndex(), daily({ size: 5 }), settings, "create").seed).toBe(false);
-    const loose = input({ path: "Meeting 2024-01-15.md", basename: "Meeting 2024-01-15", size: 0 });
+    const loose = input({ path: "2024-01-15 Meeting.md", basename: "2024-01-15 Meeting", size: 0 });
     expect(resolveFile(new PeriodicNoteIndex(), loose, settings, "create").seed).toBe(false);
   });
 

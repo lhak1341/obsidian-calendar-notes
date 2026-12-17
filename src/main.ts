@@ -3,7 +3,7 @@ import { addIcon, debounce, Notice, Plugin, type TFile } from "obsidian";
 import { get, writable } from "svelte/store";
 
 import { PeriodicNotesCache } from "./cache";
-import { VIEW_TYPE_CALENDAR } from "./calendar/constants";
+import { HOVER_SOURCE_CALENDAR, VIEW_TYPE_CALENDAR } from "./calendar/constants";
 import { CalendarView } from "./calendar/view";
 import { configFor } from "./calendarSet";
 import { commandIds, getCommands } from "./commands";
@@ -66,8 +66,6 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
     addIcon(iconId("quarter"), calendarQuarterIcon);
     addIcon(iconId("year"), calendarYearIcon);
 
-    this.registerView(VIEW_TYPE_CALENDAR, (leaf) => new CalendarView(leaf, this));
-
     this.settings = addLegacySettingsCompat(writable<ISettings>());
     await this.loadSettings();
     this.register(this.settings.subscribe(this.onUpdateSettings.bind(this)));
@@ -99,6 +97,15 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
     this.timelineManager = new TimelineManager(this.app, this, this);
 
     this.openPeriodicNote = this.openPeriodicNote.bind(this);
+
+    // Registered only now: when the plugin loads while a calendar tab is open
+    // (an update, a reload), Obsidian builds the view right away, and the view
+    // reads the settings store and the cache.
+    this.registerView(VIEW_TYPE_CALENDAR, (leaf) => new CalendarView(leaf, this));
+    this.registerHoverLinkSource(HOVER_SOURCE_CALENDAR, {
+      display: "Calendar Notes",
+      defaultMod: true,
+    });
     this.settingsTab = new PeriodicNotesSettingsTab(this.app, this);
     this.addSettingTab(this.settingsTab);
 
