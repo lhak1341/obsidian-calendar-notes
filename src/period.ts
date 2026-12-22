@@ -7,6 +7,19 @@ import type { Granularity } from "./types";
 // always the locale's week, one calendar row, even when the format numbers it
 // the ISO way.
 
+// The rules weeks and dates are worked out by: the locale, the day a week starts
+// on, and which week is the first of the year. Moment does not announce a change,
+// and a moment keeps the rules it was made with, so whatever holds dates compares
+// this to know when to make them again.
+export function weekRules(): string {
+  const localeData = window.moment.localeData();
+  return JSON.stringify([
+    window.moment.locale(),
+    localeData.firstDayOfWeek(),
+    localeData.firstDayOfYear(),
+  ]);
+}
+
 // Same period, same key; different granularities never share one.
 export function periodKey(granularity: Granularity, date: Moment): string {
   return `${granularity}:${date.clone().startOf(granularity).valueOf()}`;

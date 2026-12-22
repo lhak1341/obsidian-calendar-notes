@@ -5,11 +5,11 @@
 
   import { configFor } from "src/calendarSet";
   import { displayConfigs } from "src/granularity";
-  import { periodKey } from "src/period";
+  import { periodKey, weekRules } from "src/period";
   import { DEFAULT_SETTINGS } from "src/settings/defaults";
   import type { Granularity, IPeriodicNoteController, ISettings } from "src/types";
+  import { createCalendarDots } from "../calendarDots";
   import { HOVER_SOURCE_CALENDAR, VIEW_TYPE_CALENDAR } from "../constants";
-  import { createWordCountSource } from "../sources/wordCount";
   import Calendar from "./Calendar.svelte";
   import { askInModal } from "./confirmModal";
   import { createOpenWithConfirm } from "./openWithConfirm";
@@ -24,27 +24,31 @@
   const hover = untrack(() => hoverParent);
   const openWithConfirm = createOpenWithConfirm(askInModal(p.app), () => weekFormat);
 
+  const dots = createCalendarDots<TFile>({
+    noteFor: (granularity, date) => p.cache.getPeriodicNote(granularity, date),
+    readText: (note) => p.app.vault.cachedRead(note),
+  });
+
   // ── Settings ───────────────────────────────────────────────────────────────
   let showWeekNums = $state(DEFAULT_SETTINGS.showWeekNums);
   let useJapaneseWeekdays = $state(DEFAULT_SETTINGS.useJapaneseWeekdays);
-  let wordsPerDot = $state(DEFAULT_SETTINGS.wordsPerDot);
   let shouldConfirmBeforeCreate = $state(DEFAULT_SETTINGS.shouldConfirmBeforeCreate);
   let weekFormat = $state(configFor(DEFAULT_SETTINGS, "week").format);
 
   const unsubSettings = p.settings.subscribe((s: ISettings) => {
     showWeekNums = s.showWeekNums;
     useJapaneseWeekdays = s.useJapaneseWeekdays;
-    wordsPerDot = s.wordsPerDot;
+    dots.setWordsPerDot(s.wordsPerDot);
     shouldConfirmBeforeCreate = s.shouldConfirmBeforeCreate;
     weekFormat = configFor(s, "week").format;
   });
 
-  // ── Dot source ─────────────────────────────────────────────────────────────
-  const getDots = $derived(createWordCountSource(p.app.vault, () => wordsPerDot));
+  // Moment's locale and week start are not reactive. A change to either rebuilds
+  // the index, so reading them again after a rebuild is enough.
+  let rules = $state(weekRules());
 
   // ── Selected day tracking ──────────────────────────────────────────────────
   let selectedId = $state("");
-  let calendarRef: Calendar | null = null;
 
   function syncSelectedId() {
     const file = p.app.workspace.getActiveFile();
@@ -55,13 +59,14 @@
   // ── Event subscriptions ────────────────────────────────────────────────────
   // Which notes exist comes from the index, after it has changed, so a cell
   // never reads a stale index. An edit only changes the word count of that
-  // one note; the calendar rereads it only if it is on screen.
+  // one note; the dots reread it only if it is on screen.
   const leafRef = p.app.workspace.on("active-leaf-change", syncSelectedId);
   const indexRef = p.app.workspace.on("periodic-notes:index-changed", (paths) => {
-    calendarRef?.refresh(paths);
+    if (paths === null) rules = weekRules();
+    dots.notesChanged(paths);
     syncSelectedId();
   });
-  const modifyRef = p.app.vault.on("modify", (file) => calendarRef?.refresh([file.path]));
+  const modifyRef = p.app.vault.on("modify", (file) => dots.notesChanged([file.path]));
 
   onDestroy(() => {
     unsubSettings();
@@ -118,14 +123,12 @@
 </script>
 
 <Calendar
-  bind:this={calendarRef}
   {selectedId}
   {showWeekNums}
   {useJapaneseWeekdays}
   {weekFormat}
-  {getDots}
-  getNoteForDate={(date) => getNote("day", date)}
-  getNoteForWeek={(date) => getNote("week", date)}
+  weekRules={rules}
+  {dots}
   onClickDay={(date, inNewSplit) => handleClick("day", date, inNewSplit)}
   onClickWeek={(date, inNewSplit) => handleClick("week", date, inNewSplit)}
   onContextMenuDay={(date, event) => handleContextMenu("day", date, event)}

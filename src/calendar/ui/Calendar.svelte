@@ -1,13 +1,12 @@
 <script lang="ts">
   import type { Moment } from "moment";
-  import type { TFile } from "obsidian";
   import { onDestroy, untrack } from "svelte";
   import { weekTokens } from "src/formatRules";
   import { periodDate, periodKey } from "src/period";
   import { isMetaPressed } from "src/utils";
 
-  import { createDotScheduler, type DotCell } from "./dotScheduler";
-  import type { CalendarDot, GetDots } from "./types";
+  import type { CalendarDots, ShownPeriod } from "../calendarDots";
+  import { followToday } from "../followToday";
 
   // ── Props ──────────────────────────────────────────────────────────────────
   let {
@@ -17,9 +16,8 @@
     showWeekNums = false,
     useJapaneseWeekdays = false,
     weekFormat,
-    getDots = async () => [],
-    getNoteForDate = (_date: Moment): TFile | null => null,
-    getNoteForWeek = (_date: Moment): TFile | null => null,
+    weekRules,
+    dots,
     onClickDay,
     onClickWeek,
     onHoverDay,
@@ -34,9 +32,10 @@
     useJapaneseWeekdays?: boolean;
     // The week note's format: the row labels number weeks as it does.
     weekFormat: string;
-    getDots?: GetDots;
-    getNoteForDate?: (date: Moment) => TFile | null;
-    getNoteForWeek?: (date: Moment) => TFile | null;
+    // The locale and week start as `weekRules` in src/period.ts gives them. They
+    // are not reactive in moment, so a new value here is what redraws the dates.
+    weekRules: string;
+    dots: CalendarDots;
     onClickDay?: (date: Moment, isMetaPressed: boolean) => void;
     onClickWeek?: (date: Moment, isMetaPressed: boolean) => void;
     onHoverDay?: (date: Moment, event: PointerEvent) => void;
@@ -45,34 +44,18 @@
     onContextMenuWeek?: (date: Moment, event: MouseEvent) => void;
   } = $props();
 
-  // ── Local state ────────────────────────────────────────────────────────────
-  let dotsByDate = $state<Record<string, CalendarDot[]>>({});
-  let refreshTick = $state(0);
-  // The note path each cell's dots were last computed from (not reactive).
-  let computedFrom: Record<string, string | null> = {};
-
-  // paths null: recompute every cell. Otherwise recompute only the cells
-  // whose note is one of `paths`, or whose note appeared, went or moved.
-  export function refresh(paths: string[] | null = null) {
-    if (paths === null) {
-      refreshTick++;
-      return;
-    }
-    const changed = new Set(paths);
-    const stale = untrack(currentCells).filter((cell) => {
-      const path = cell.note?.path ?? null;
-      return path !== (computedFrom[cell.uid] ?? null) || (path !== null && changed.has(path));
-    });
-    if (stale.length) runDots(stale, untrack(() => getDots), false);
-  }
-
   // ── Derived ────────────────────────────────────────────────────────────────
   const JP_DAYS = ["日", "月", "火", "水", "木", "金", "土"] as const;
-  // Moment's locale and week start are not reactive. A change to either rebuilds
-  // the index, whose full refresh recomputes the header and the rows.
+  // A moment keeps the locale it was made with, so take the current one.
+  function inCurrentLocale(date: Moment): Moment {
+    void weekRules;
+    return date.clone().locale(window.moment.locale());
+  }
+
+  const month = $derived(inCurrentLocale(displayedMonth));
+
   const weekdays = $derived.by(() => {
-    void refreshTick;
-    if (!displayedMonth) return [];
+    void weekRules;
     if (useJapaneseWeekdays) {
       const first = window.moment.localeData().firstDayOfWeek();
       return Array.from({ length: 7 }, (_, i) => JP_DAYS[(first + i) % 7]);
@@ -86,9 +69,7 @@
   }
 
   const weeks = $derived.by(() => {
-    void refreshTick;
-    const locale = window.moment().locale();
-    const startOfMonth = displayedMonth.clone().locale(locale).date(1);
+    const startOfMonth = month.clone().date(1);
     const startOffset = startOfMonth.weekday();
     let date = startOfMonth.clone().subtract(startOffset, "days");
 
@@ -108,56 +89,31 @@
     return periodDate("week", date, weekFormat).format(`[W]${weekTokens(weekFormat).week}`);
   }
 
-  // ── Dot computation ────────────────────────────────────────────────────────
-  const computeDots = createDotScheduler();
-
-  function currentCells(): DotCell[] {
-    const dayCells: DotCell[] = weeks
-      .flatMap((w: Week) => w.days)
-      .map((date: Moment) => ({ uid: periodKey("day", date), date, note: getNoteForDate(date) }));
-
-    const weekCells: DotCell[] = weeks.map((w: Week) => {
-      const weekDate = w.days[0];
-      return { uid: w.uid, date: weekDate, note: getNoteForWeek(weekDate) };
-    });
-
-    return [...dayCells, ...weekCells];
-  }
-
-  // A full run also drops the dots of cells no longer on screen.
-  function runDots(cells: DotCell[], source: GetDots, full: boolean) {
-    for (const cell of cells) computedFrom[cell.uid] = cell.note?.path ?? null;
-    computeDots(cells, source).then((fresh) => {
-      const merged = { ...dotsByDate, ...fresh };
-      if (!full) {
-        dotsByDate = merged;
-        return;
-      }
-      const onScreen = new Set(cells.map((cell) => cell.uid));
-      dotsByDate = Object.fromEntries(Object.entries(merged).filter(([uid]) => onScreen.has(uid)));
-    });
-  }
+  // ── Dots ───────────────────────────────────────────────────────────────────
+  // untrack: one object for the life of the pane.
+  const dotCounts = untrack(() => dots).counts;
 
   $effect(() => {
-    void refreshTick;
-    const cells = currentCells();
-    const source = getDots;
-    untrack(() => runDots(cells, source, true));
+    const periods: ShownPeriod[] = weeks.flatMap((week) =>
+      week.days.map((date) => ({ granularity: "day" as const, date }))
+    );
+    if (showWeekNums) {
+      periods.push(...weeks.map((week) => ({ granularity: "week" as const, date: week.days[0] })));
+    }
+    untrack(() => dots.show(periods));
   });
 
   // ── Heartbeat: keep today current ─────────────────────────────────────────
   const heartbeat = setInterval(() => {
     const now = window.moment();
+    displayedMonth = followToday(displayedMonth, today, now);
     today = now;
-    if (displayedMonth.isSame(now, "day")) {
-      displayedMonth = now.clone();
-    }
   }, 60_000);
 
   onDestroy(() => clearInterval(heartbeat));
 
   // Locale-aware "Today" label (e.g. "Today", "Aujourd'hui", etc.)
-  const todayDisplayStr = today.calendar().split(/\d|\s/)[0];
+  const todayDisplayStr = $derived(inCurrentLocale(today).calendar().split(/\d|\s/)[0]);
 
   // ── Helpers ────────────────────────────────────────────────────────────────
   function prevMonth() {
@@ -173,14 +129,10 @@
   }
 </script>
 
-{#snippet dotList(dots: CalendarDot[])}
+{#snippet dotList(count: number)}
   <div class="dot-container">
-    {#each dots as dot}
-      {#if dot.isFilled}
-        <svg class="dot filled" viewBox="0 0 6 6" xmlns="http://www.w3.org/2000/svg"><circle cx="3" cy="3" r="2" /></svg>
-      {:else}
-        <svg class="hollow" viewBox="0 0 6 6" xmlns="http://www.w3.org/2000/svg"><circle cx="3" cy="3" r="2" /></svg>
-      {/if}
+    {#each { length: count } as _}
+      <svg class="dot" viewBox="0 0 6 6" xmlns="http://www.w3.org/2000/svg"><circle cx="3" cy="3" r="2" /></svg>
     {/each}
   </div>
 {/snippet}
@@ -191,8 +143,8 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <h3 class="title" onclick={resetMonth}>
-      <span class="year">{displayedMonth.format("YYYY")}</span>
-      <span class="month">{displayedMonth.format("MMM")}</span>
+      <span class="year">{month.format("YYYY")}</span>
+      <span class="month">{month.format("MMM")}</span>
     </h3>
     <div class="right-nav">
       <div class="arrow" onclick={prevMonth} aria-label="Previous month" role="button" tabindex="0">
@@ -226,7 +178,6 @@
         <tr>
           {#if showWeekNums}
             {@const weekDate = week.days[0]}
-            {@const wDots = dotsByDate[week.uid] ?? []}
             <td class="weeknum-td">
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
@@ -240,14 +191,13 @@
                 onkeydown={(e) => e.key === "Enter" && onClickWeek?.(weekDate.clone().weekday(0), false)}
               >
                 {weekLabel(weekDate)}
-                {@render dotList(wDots)}
+                {@render dotList($dotCounts[week.uid] ?? 0)}
               </div>
             </td>
           {/if}
 
           {#each week.days as date (date.format())}
             {@const dayId = periodKey("day", date)}
-            {@const dDots = dotsByDate[dayId] ?? []}
             <td>
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
@@ -263,7 +213,7 @@
                 onkeydown={(e) => e.key === "Enter" && onClickDay?.(date, false)}
               >
                 {date.format("D")}
-                {@render dotList(dDots)}
+                {@render dotList($dotCounts[dayId] ?? 0)}
               </div>
             </td>
           {/each}
@@ -447,20 +397,11 @@
     min-height: 6px;
   }
 
-  .dot,
-  .hollow {
+  .dot {
     display: inline-block;
+    fill: currentColor;
     height: 6px;
     margin: 0 1px;
     width: 6px;
-  }
-
-  .dot.filled {
-    fill: currentColor;
-  }
-
-  .hollow {
-    fill: none;
-    stroke: currentColor;
   }
 </style>

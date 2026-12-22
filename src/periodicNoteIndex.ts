@@ -4,7 +4,7 @@ import { decide, shouldSeedEmptyNote, type MatchInput, type ResolveReason } from
 import { configFor } from "./calendarSet";
 import { activeGranularities } from "./granularity";
 import { noteFilePath } from "./notePath";
-import { periodDate, periodKey } from "./period";
+import { periodDate, periodKey, weekRules } from "./period";
 import {
   granularities,
   type Granularity,
@@ -20,12 +20,9 @@ function compareGranularity(a: Granularity, b: Granularity) {
 // `decide` or `periodKey` belongs here too, or changing it leaves the index
 // stale. A string, because the settings UI edits the settings object in place.
 function fingerprintOf(settings: ISettings): string {
-  const localeData = window.moment.localeData();
   return JSON.stringify([
     granularities.map((g) => [settings[g]?.enabled ?? false, settings[g]?.format, settings[g]?.folder]),
-    window.moment.locale(),
-    localeData.firstDayOfWeek(),
-    localeData.firstDayOfYear(),
+    weekRules(),
   ]);
 }
 

@@ -24,6 +24,10 @@ strictly matches a periodic format) with the same template, and for day notes th
 rollover, that a command-created note gets. Writes only if the file is still empty.
 Contrast with creating, where the plugin makes the file itself.
 
+**Dots** — the marks under a day or week in the calendar, showing how long the period's note
+is: one per "words per dot" words, at least one if the note exists, at most five. A Chinese
+or Japanese character counts as a word.
+
 **Rollover** — moving unfinished tasks out of the nearest earlier day note and into today's,
 when today's note is created or seeded. Only today's note receives them: a note made for a
 past or future day never takes tasks from another note. Exactly the tasks that were copied

@@ -1,7 +1,7 @@
 import moment from "moment";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { periodDate, periodKey } from "./period";
+import { periodDate, periodKey, weekRules } from "./period";
 import type { Granularity } from "./types";
 
 const SUNDAY = { dow: 0, doy: 6 };
@@ -36,6 +36,22 @@ describe("periodKey", () => {
     expect(sameWeek("2026-03-01", "2026-03-02")).toBe(true);
     weekStartsOn(MONDAY);
     expect(sameWeek("2026-03-01", "2026-03-02")).toBe(false);
+  });
+});
+
+describe("weekRules", () => {
+  it("changes with the week start, the first week of the year and the locale", () => {
+    const seen = [weekRules()];
+    weekStartsOn({ dow: 1, doy: 6 });
+    seen.push(weekRules());
+    weekStartsOn({ dow: 1, doy: 4 });
+    seen.push(weekRules());
+    moment.defineLocale("x-same-week", { week: { dow: 1, doy: 4 } });
+    seen.push(weekRules());
+    moment.locale("en");
+    moment.defineLocale("x-same-week", null);
+
+    expect(new Set(seen).size).toBe(4);
   });
 });
 
