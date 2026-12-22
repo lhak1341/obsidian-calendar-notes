@@ -40,6 +40,7 @@ export class PeriodicNotesSettingsTab extends PluginSettingTab {
         app.vault.setConfig(key, value);
         const { localeOverride, weekStart } = getLocalizationSettings(app);
         configureGlobalMomentLocale(localeOverride, weekStart as IWeekStartOption);
+        plugin.refreshIndexSoon();
       },
     };
   }

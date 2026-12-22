@@ -13,8 +13,3 @@ export function isInFolder(path: string, folder: string): boolean {
   const normalized = normalizeFolder(folder);
   return normalized === "" || path.startsWith(`${normalized}/`);
 }
-
-// The path to ask the vault for when looking up the folder itself.
-export function folderLookupPath(folder: string): string {
-  return normalizeFolder(folder) || "/";
-}

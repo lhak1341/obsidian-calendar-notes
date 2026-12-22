@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { folderLookupPath, isInFolder, normalizeFolder } from "./folderRule";
+import { isInFolder, normalizeFolder } from "./folderRule";
 
 describe("isInFolder", () => {
   it("holds files and descendants of the folder", () => {
@@ -31,14 +31,8 @@ describe("isInFolder", () => {
   });
 });
 
-describe("normalizeFolder and folderLookupPath", () => {
+describe("normalizeFolder", () => {
   it("normalizes nested folders", () => {
     expect(normalizeFolder(" /80 journal/81 daily/ ")).toBe("80 journal/81 daily");
-  });
-
-  it("looks the root up as '/'", () => {
-    expect(folderLookupPath("")).toBe("/");
-    expect(folderLookupPath("./")).toBe("/");
-    expect(folderLookupPath("a/b/")).toBe("a/b");
   });
 });

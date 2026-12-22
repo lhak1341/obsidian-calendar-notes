@@ -6,6 +6,19 @@ opened. A week is always the locale's week, one row of the calendar; the note's 
 decides how that week is numbered. A period is named from its first day, except that a format
 with ISO week numbers names a week from the Monday inside it.
 
+**The period's note** — the one note that stands for a period when several match it: the note
+at the path the plugin itself would create, otherwise the first by path. The calendar, the
+commands and rollover all use this one; the others are still known, but nothing steps to them
+or takes tasks from them.
+
+**Belonging** — a note counts as a kind of periodic note only while that kind is enabled and
+the note is inside that kind's folder. The same rule holds for a frontmatter match, a strict
+filename match and a loose guess, so the same vault and settings always give the same answers.
+
+**Loose guess** — a note whose filename only starts with a date (`2026-03-04 standup`). It is
+related to that period but is never the period's note.
+_Avoid_: loose match, date-prefixed note
+
 **Seeding** — filling a note the user just created by hand (an empty file whose name
 strictly matches a periodic format) with the same template, and for day notes the same
 rollover, that a command-created note gets. Writes only if the file is still empty.

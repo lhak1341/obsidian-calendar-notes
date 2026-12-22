@@ -1,8 +1,7 @@
 import moment from "moment";
 import { describe, expect, it } from "vitest";
 
-import { decide, resolveFile, shouldSeedEmptyNote, type MatchInput } from "./cacheDecision";
-import { PeriodicNoteIndex } from "./periodicNoteIndex";
+import { decide, shouldSeedEmptyNote, type MatchInput } from "./cacheDecision";
 import { DEFAULT_SETTINGS } from "./settings/defaults";
 import type { ISettings, PeriodicNoteCachedMetadata } from "./types";
 
@@ -173,6 +172,26 @@ describe("decide", () => {
     expect(match).toBeNull();
   });
 
+  it("rejects a loose guess at a date that does not exist", () => {
+    const settings = settingsWith({ day: dayCfg, month: { ...dayCfg, format: "YYYY-MM" } });
+    const loose = (basename: string) =>
+      decide(input({ path: `${basename}.md`, basename }), settings, ["day", "month"]);
+
+    expect(loose("2025-02-31 x")).toBeNull();
+    expect(loose("2025-02-28 x")?.granularity).toBe("day");
+  });
+
+  it("reads an unquoted year, which YAML makes a number", () => {
+    const match = decide(
+      input({ path: "note.md", basename: "note", frontmatter: { year: 2026 } }),
+      settingsWith({ year: { ...dayCfg, format: "YYYY" } }),
+      ["year"]
+    );
+
+    expect(match?.matchData).toEqual({ exact: true, matchType: "frontmatter" });
+    expect(match?.date.year()).toBe(2026);
+  });
+
   it("is stateless: same input, same answer", () => {
     const run = () =>
       decide(
@@ -210,10 +229,6 @@ describe("shouldSeedEmptyNote", () => {
     expect(shouldSeedEmptyNote("rename", { stat: { size: 0 } }, strictMatch)).toBe(false);
   });
 
-  it("does not seed on startup indexing", () => {
-    expect(shouldSeedEmptyNote("initialize", { stat: { size: 0 } }, strictMatch)).toBe(false);
-  });
-
   it("does not seed a file that already has content", () => {
     expect(shouldSeedEmptyNote("create", { stat: { size: 42 } }, strictMatch)).toBe(false);
   });
@@ -232,88 +247,5 @@ describe("shouldSeedEmptyNote", () => {
       matchData: { exact: true, matchType: "frontmatter" },
     };
     expect(shouldSeedEmptyNote("create", { stat: { size: 0 } }, frontmatterMatch)).toBe(false);
-  });
-});
-
-describe("resolveFile", () => {
-  const dayOn = {
-    enabled: true,
-    openAtStartup: false,
-    format: "YYYY-MM-DD",
-    folder: "",
-  };
-  const settings = settingsWith({ day: dayOn });
-  const daily = (overrides: Partial<MatchInput> = {}) =>
-    input({ path: "2024-01-15.md", basename: "2024-01-15", ...overrides });
-
-  it("sets the entry for a match and reports the change", () => {
-    const index = new PeriodicNoteIndex();
-    const r = resolveFile(index, daily({ size: 5 }), settings, "initialize");
-
-    expect(r.match?.filePath).toBe("2024-01-15.md");
-    expect(r.changed).toBe(true);
-    expect(index.find("2024-01-15.md")).not.toBeNull();
-  });
-
-  it("reports no change when the same entry is resolved again", () => {
-    const index = new PeriodicNoteIndex();
-    resolveFile(index, daily({ size: 5 }), settings, "initialize");
-
-    expect(resolveFile(index, daily({ size: 5 }), settings, "metadata").changed).toBe(false);
-  });
-
-  it("drops the entry when the file no longer matches, and reports the change", () => {
-    const index = new PeriodicNoteIndex();
-    resolveFile(index, daily({ size: 5 }), settings, "initialize");
-
-    const r = resolveFile(index, input({ path: "2024-01-15.md", basename: "notes" }), settings, "rename");
-
-    expect(r.match).toBeNull();
-    expect(r.changed).toBe(true);
-    expect(index.find("2024-01-15.md")).toBeNull();
-  });
-
-  it("reports no change for a file that neither matches nor was indexed", () => {
-    const r = resolveFile(new PeriodicNoteIndex(), input({ path: "notes.md", basename: "notes" }), settings, "create");
-
-    expect(r).toEqual({ match: null, changed: false, seed: false });
-  });
-
-  it("never indexes a file that is not markdown, even with a matching name", () => {
-    const index = new PeriodicNoteIndex();
-    const image = daily({ path: "2024-01-15.png", extension: "png", size: 5 });
-
-    expect(resolveFile(index, image, settings, "initialize").match).toBeNull();
-    expect(index.find("2024-01-15.png")).toBeNull();
-  });
-
-  it("seeds a blank strict note on create, even when the entry was already indexed", () => {
-    const index = new PeriodicNoteIndex();
-    resolveFile(index, daily({ size: 0 }), settings, "initialize");
-
-    const r = resolveFile(index, daily({ size: 0 }), settings, "create");
-
-    expect(r.changed).toBe(false);
-    expect(r.seed).toBe(true);
-  });
-
-  it("never seeds on rename, initialize or metadata, or a non-empty or loose file", () => {
-    for (const reason of ["rename", "initialize", "metadata"] as const) {
-      expect(resolveFile(new PeriodicNoteIndex(), daily({ size: 0 }), settings, reason).seed).toBe(false);
-    }
-    expect(resolveFile(new PeriodicNoteIndex(), daily({ size: 5 }), settings, "create").seed).toBe(false);
-    const loose = input({ path: "2024-01-15 Meeting.md", basename: "2024-01-15 Meeting", size: 0 });
-    expect(resolveFile(new PeriodicNoteIndex(), loose, settings, "create").seed).toBe(false);
-  });
-
-  it("leaves the index alone when no granularity is enabled", () => {
-    const index = new PeriodicNoteIndex();
-    resolveFile(index, daily({ size: 5 }), settings, "initialize");
-    const allOff = settingsWith({ day: { ...dayOn, enabled: false } });
-
-    const r = resolveFile(index, input({ path: "2024-01-15.md", basename: "notes" }), allOff, "rename");
-
-    expect(r).toEqual({ match: null, changed: false, seed: false });
-    expect(index.find("2024-01-15.md")).not.toBeNull();
   });
 });

@@ -48,12 +48,13 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
   private timelineManager!: TimelineManager;
   private settingsTab!: PeriodicNotesSettingsTab;
   private settingsEffects = createSettingsEffectsTracker();
-  // A keystroke in a format or folder field changes the stored value each time;
-  // rebuilding the index waits until typing pauses.
-  private reindexSoon = debounce(() => this.cache?.reset(), 300, true);
+  // Called after any change to the settings, locale or week start; the index
+  // knows whether it matters. A keystroke in a format or folder field changes the
+  // stored value each time, so a rebuild waits until typing pauses.
+  public readonly refreshIndexSoon = debounce(() => this.cache?.refresh(), 300, true);
 
   unload(): void {
-    this.reindexSoon.cancel();
+    this.refreshIndexSoon.cancel();
     this.settingsTab?.hide();
     this.timelineManager?.cleanup();
     super.unload();
@@ -192,7 +193,7 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
       this.configureCommands();
       this.configureRibbonIcons();
     }
-    if (effects.reindex) this.reindexSoon();
+    this.refreshIndexSoon();
 
     this.app.workspace.trigger("periodic-notes:settings-updated");
   }

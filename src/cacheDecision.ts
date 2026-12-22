@@ -4,9 +4,7 @@ import { configFor } from "./calendarSet";
 import { DEFAULT_FORMAT } from "./constants";
 import { isInFolder } from "./folderRule";
 import { dateStringFor } from "./formatRules";
-import { activeGranularities } from "./granularity";
 import { getLooselyMatchedDate } from "./parser";
-import type { PeriodicNoteIndex } from "./periodicNoteIndex";
 import type { Granularity, ISettings, PeriodicNoteCachedMetadata } from "./types";
 
 export interface MatchInput {
@@ -14,9 +12,10 @@ export interface MatchInput {
   basename: string;
   extension: string;
   size: number;
-  // Raw string frontmatter values keyed by granularity (`day: 2024-01-15`).
-  // Extracting them from Obsidian's metadata cache is the caller's job.
-  frontmatter: Partial<Record<Granularity, string>>;
+  // Raw frontmatter values keyed by granularity (`day: 2024-01-15`). YAML reads
+  // an unquoted `year: 2026` as a number. Extracting them from Obsidian's
+  // metadata cache is the caller's job.
+  frontmatter: Partial<Record<Granularity, string | number>>;
 }
 
 function getCanonicalDateString(date: Moment): string {
@@ -70,9 +69,18 @@ function matchByFrontmatter(
   return null;
 }
 
-function matchByLooseGuess(input: MatchInput): PeriodicNoteCachedMetadata | null {
+// The guessed granularity must be enabled and hold the file in its folder, like
+// any other match. The pattern lets impossible dates through ("2025-02-31 x").
+function matchByLooseGuess(
+  input: MatchInput,
+  settings: ISettings,
+  activeGranularities: Granularity[]
+): PeriodicNoteCachedMetadata | null {
   const nonStrictDate = getLooselyMatchedDate(input.basename);
-  if (!nonStrictDate) return null;
+  if (!nonStrictDate?.date.isValid()) return null;
+  const { granularity } = nonStrictDate;
+  if (!activeGranularities.includes(granularity)) return null;
+  if (!isInFolder(input.path, configFor(settings, granularity).folder)) return null;
 
   return {
     filePath: input.path,
@@ -93,7 +101,9 @@ export function isNoteCandidate(extension: string): boolean {
  * Given a file and the active granularities, decide which periodic note (if
  * any) it matches. Stateless: the same input always gives the same answer,
  * whatever events led here. Precedence: frontmatter, then strict filename
- * (granularities in order), then a loose guess from the filename.
+ * (granularities in order), then a loose guess from the filename. Every kind of
+ * match needs its granularity enabled and the file inside that granularity's
+ * folder; this is the only place that rule is applied.
  */
 export function decide(
   input: MatchInput,
@@ -110,16 +120,16 @@ export function decide(
     if (match) return match;
   }
 
-  return matchByLooseGuess(input);
+  return matchByLooseGuess(input, settings, activeGranularities);
 }
 
-export type ResolveReason = "create" | "rename" | "initialize" | "metadata";
+export type ResolveReason = "create" | "rename" | "metadata";
 
 /**
  * A freshly-created, empty file that strictly matches a periodic format is a
  * blank note the user just made from the calendar/ribbon/command — seed it
- * from its template. Renames, startup indexing, and loose/frontmatter
- * matches never qualify.
+ * from its template. Renames and loose/frontmatter matches never
+ * qualify, and a rebuild does not ask.
  */
 export function shouldSeedEmptyNote(
   reason: ResolveReason,
@@ -129,39 +139,4 @@ export function shouldSeedEmptyNote(
   const isStrictFilenameMatch =
     match.matchData.matchType === "filename" && match.matchData.exact;
   return reason === "create" && file.stat.size === 0 && isStrictFilenameMatch;
-}
-
-export interface Resolution {
-  match: PeriodicNoteCachedMetadata | null;
-  // The entry was added, removed, or differs from what the index held.
-  // Listeners hear about changes only.
-  changed: boolean;
-  // The file is a blank note to fill from its template. Independent of
-  // `changed`: it depends on the event and the file, not on the index.
-  seed: boolean;
-}
-
-/**
- * Re-decide what a file is and bring the index in line, whatever event got us
- * here: no match drops the entry, a match sets it. With no granularity
- * enabled there is nothing to decide, and the index is left alone.
- */
-export function resolveFile(
-  index: PeriodicNoteIndex,
-  input: MatchInput,
-  settings: ISettings,
-  reason: ResolveReason
-): Resolution {
-  const active = activeGranularities(settings);
-  if (active.length === 0) return { match: null, changed: false, seed: false };
-
-  const match = decide(input, settings, active);
-  if (!match) {
-    const removed = index.remove(input.path);
-    return { match: null, changed: removed, seed: false };
-  }
-
-  const changed = index.set(match);
-  const seed = shouldSeedEmptyNote(reason, { stat: { size: input.size } }, match);
-  return { match, changed, seed };
 }

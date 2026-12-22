@@ -5,37 +5,34 @@ import {
   parseFrontMatterEntry,
   TAbstractFile,
   TFile,
-  TFolder,
   type CachedMetadata,
 } from "obsidian";
 import { get, type Readable } from "svelte/store";
 
-import { isNoteCandidate, resolveFile, type MatchInput, type ResolveReason } from "./cacheDecision";
-import { folderLookupPath } from "./folderRule";
-import { activeGranularities } from "./granularity";
+import { isNoteCandidate, type MatchInput, type ResolveReason } from "./cacheDecision";
 import { PeriodicNoteIndex } from "./periodicNoteIndex";
 import {
   granularities,
   type Granularity,
   type INoteIndex,
   type ISettings,
-  type PeriodicConfig,
   type PeriodicNoteCachedMetadata,
 } from "./types";
 
-// Feeds the PeriodicNoteIndex from vault and metadata events. The decision of
-// what a file is lives in cacheDecision.decide; the queries live in the index.
+// Feeds the PeriodicNoteIndex from vault and metadata events. What belongs in the
+// index, when it is stale, and the queries all live in the index.
 // Every change to the index is announced once as `periodic-notes:index-changed`
 // with the affected paths, or with null after a full (re)build.
 export class PeriodicNotesCache extends Component implements INoteIndex {
-  private index = new PeriodicNoteIndex();
+  private index: PeriodicNoteIndex;
 
   constructor(readonly app: App, readonly settingsStore: Readable<ISettings>) {
     super();
+    this.index = new PeriodicNoteIndex(() => get(this.settingsStore));
 
     this.app.workspace.onLayoutReady(() => {
       console.info("[Periodic Notes] initializing cache");
-      this.initialize();
+      this.rebuild();
       this.registerEvent(this.app.vault.on("create", this.resolveCreate, this));
       this.registerEvent(this.app.vault.on("rename", this.resolveRename, this));
       this.registerEvent(this.app.vault.on("delete", this.resolveDelete, this));
@@ -45,32 +42,16 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
     });
   }
 
-  public reset(): void {
-    console.info("[Periodic Notes] resetting cache");
-    this.index.clear();
-    this.initialize();
+  // Rebuilds the index if the settings, locale or week start it was built from
+  // have changed. Before the first build there is nothing to refresh.
+  public refresh(): void {
+    if (!this.index.isStale()) return;
+    console.info("[Periodic Notes] rebuilding index");
+    this.rebuild();
   }
 
-  private recurseChildren(folder: TFolder, cb: (file: TFile) => void): void {
-    for (const child of folder.children) {
-      if (child instanceof TFile) {
-        cb(child);
-      } else if (child instanceof TFolder) {
-        this.recurseChildren(child, cb);
-      }
-    }
-  }
-
-  public initialize(): void {
-    const settings = get(this.settingsStore);
-    const active = activeGranularities(settings);
-    for (const granularity of active) {
-      const config = settings[granularity] as PeriodicConfig;
-      const rootFolder = this.app.vault.getAbstractFileByPath(folderLookupPath(config.folder));
-      if (!(rootFolder instanceof TFolder)) continue;
-
-      this.recurseChildren(rootFolder, (file) => this.update(file, "initialize"));
-    }
+  private rebuild(): void {
+    this.index.rebuild(this.app.vault.getMarkdownFiles().map((file) => this.matchInput(file)));
     this.announce(null);
   }
 
@@ -83,7 +64,7 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
     const out: MatchInput["frontmatter"] = {};
     for (const granularity of granularities) {
       const value: unknown = parseFrontMatterEntry(frontmatter, granularity);
-      if (typeof value === "string") out[granularity] = value;
+      if (typeof value === "string" || typeof value === "number") out[granularity] = value;
     }
     return out;
   }
@@ -119,28 +100,26 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
     if (removed.length) this.announce(removed);
   }
 
-  // Re-decide what this file is and bring the index in line, whatever event
-  // got us here. Returns whether the index changed; the caller announces it.
+  private matchInput(file: TFile, frontmatter = this.frontmatterOf(file)): MatchInput {
+    return {
+      path: file.path,
+      basename: file.basename,
+      extension: file.extension,
+      size: file.stat.size,
+      frontmatter,
+    };
+  }
+
+  // Returns whether the index changed; the caller announces it.
   private update(
     file: TFile,
     reason: ResolveReason,
     frontmatter?: MatchInput["frontmatter"]
   ): boolean {
-    // Checked before the frontmatter lookup: most of a vault is not a note.
+    // Checked before the frontmatter lookup: attachments are never notes.
     if (!isNoteCandidate(file.extension)) return false;
-    const { match, changed, seed } = resolveFile(
-      this.index,
-      {
-        path: file.path,
-        basename: file.basename,
-        extension: file.extension,
-        size: file.stat.size,
-        frontmatter: frontmatter ?? this.frontmatterOf(file),
-      },
-      get(this.settingsStore),
-      reason
-    );
-    if (match && seed) this.app.workspace.trigger("periodic-notes:empty-note-created", file, match);
+    const { changed, seed } = this.index.update(this.matchInput(file, frontmatter), reason);
+    if (seed) this.app.workspace.trigger("periodic-notes:empty-note-created", file, seed);
     return changed;
   }
 
@@ -174,7 +153,6 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
     return this.index.findAdjacent(filePath, direction);
   }
 
-  // Nearest existing note strictly before `targetDate`, regardless of gaps.
   public findNearestBefore(
     granularity: Granularity,
     targetDate: Moment

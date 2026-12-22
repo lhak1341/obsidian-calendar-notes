@@ -14,37 +14,20 @@ function trackerAfter(first: ISettings) {
 }
 
 describe("createSettingsEffectsTracker", () => {
-  it("sets commands up for the first settings but has nothing to reindex", () => {
-    expect(createSettingsEffectsTracker().next(base())).toEqual({ reconfigure: true, reindex: false });
+  it("sets commands up for the first settings, even with everything off", () => {
+    const allOff = { ...base(), day: { ...on, enabled: false } };
+    expect(createSettingsEffectsTracker().next(allOff)).toEqual({ reconfigure: true });
   });
 
-  it("does nothing for a change the index and commands do not depend on", () => {
-    const tracker = trackerAfter(base());
-    const next: ISettings = {
-      ...base(),
-      rolloverHeading: "# Other",
-      day: { ...on, templatePath: "t.md", openAtStartup: true },
-    };
-    expect(tracker.next(next)).toEqual({ reconfigure: false, reindex: false });
+  it("does nothing for a change the commands do not depend on", () => {
+    const next = { ...base(), rolloverHeading: "# Other", day: { ...on, format: "YYMMDD", folder: "x" } };
+    expect(trackerAfter(base()).next(next)).toEqual({ reconfigure: false });
   });
 
-  it("reindexes, without reconfiguring, when a format or folder changes", () => {
-    expect(trackerAfter(base()).next({ ...base(), day: { ...on, format: "YYMMDD" } })).toEqual({
-      reconfigure: false,
-      reindex: true,
-    });
-    expect(trackerAfter(base()).next({ ...base(), day: { ...on, folder: "dail" } })).toEqual({
-      reconfigure: false,
-      reindex: true,
-    });
-  });
-
-  it("reconfigures and reindexes when a granularity is enabled or disabled", () => {
-    const week = { ...on, format: "gggg-[W]ww" };
-    expect(trackerAfter(base()).next({ ...base(), week })).toEqual({ reconfigure: true, reindex: true });
+  it("reconfigures when a granularity is enabled or disabled", () => {
+    expect(trackerAfter(base()).next({ ...base(), week: { ...on } })).toEqual({ reconfigure: true });
     expect(trackerAfter(base()).next({ ...base(), day: { ...on, enabled: false } })).toEqual({
       reconfigure: true,
-      reindex: true,
     });
   });
 
@@ -52,10 +35,7 @@ describe("createSettingsEffectsTracker", () => {
     const settings = base();
     const tracker = trackerAfter(settings);
 
-    settings.day!.folder = "daily2";
-    expect(tracker.next(settings)).toEqual({ reconfigure: false, reindex: true });
-
     settings.day!.enabled = false;
-    expect(tracker.next(settings)).toEqual({ reconfigure: true, reindex: true });
+    expect(tracker.next(settings)).toEqual({ reconfigure: true });
   });
 });

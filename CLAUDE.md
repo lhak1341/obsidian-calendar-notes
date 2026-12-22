@@ -17,6 +17,11 @@ Repo-specific gotchas below.
   off other notes), and wait out the 300 ms reindex debounce before checking.
   The date switcher can't be checked there: it needs `nldates-obsidian`, which isn't
   installed.
+- Before crediting a change with a calendar redraw, move the calendar off the current month:
+  a one-minute heartbeat redraws the grid while today's month is displayed. Change week start
+  and locale through `p.settingsTab.setControlValue("vault:weekStart", "monday")`, the path the
+  UI takes; to undo, set `"locale"` / `"system-default"`, then `app.vault.setConfig(key,
+  undefined)` if the key was unset, which leaves `app.json` as it was.
 - The settings tab (`src/settings/index.ts`) is declarative `getSettingDefinitions()`, no
   Svelte; every control key routes through `src/settings/controlKeys.ts`. Never call
   `update()` from a keystroke: it rebuilds the row and drops the input being typed in.
@@ -45,6 +50,11 @@ Repo-specific gotchas below.
   previous ISO week, so formatting its first day names the wrong week. Test week code on
   Sunday 2027-01-03 (locale W02, its row's ISO W01, its own ISO week 2026-W53); on most 2026
   dates the two numberings agree and hide the bug.
+- `PeriodicNoteIndex` decides when it is out of date (`isStale`). Anything new that `decide` or
+  `periodKey` depends on must go in its `fingerprintOf`, or changing it leaves the index stale.
+  Settings store updates trigger the check themselves; code that changes the locale or week start
+  must call `plugin.refreshIndexSoon()`. Moments keep the week rules they were created with, so
+  only a rebuild catches up.
 - The settings UI edits the store's settings object in place (`writeControl` in
   `controlKeys.ts`), so never keep a reference as "previous settings" — compare a
   fingerprint or clone (`createSettingsEffectsTracker`). Live-check settings logic with

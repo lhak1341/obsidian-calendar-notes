@@ -68,7 +68,10 @@
 
   // ── Derived ────────────────────────────────────────────────────────────────
   const JP_DAYS = ["日", "月", "火", "水", "木", "金", "土"] as const;
+  // Moment's locale and week start are not reactive. A change to either rebuilds
+  // the index, whose full refresh recomputes the header and the rows.
   const weekdays = $derived.by(() => {
+    void refreshTick;
     if (!displayedMonth) return [];
     if (useJapaneseWeekdays) {
       const first = window.moment.localeData().firstDayOfWeek();
@@ -83,6 +86,7 @@
   }
 
   const weeks = $derived.by(() => {
+    void refreshTick;
     const locale = window.moment().locale();
     const startOfMonth = displayedMonth.clone().locale(locale).date(1);
     const startOffset = startOfMonth.weekday();

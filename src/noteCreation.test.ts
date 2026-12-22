@@ -2,7 +2,6 @@ import moment from "moment";
 import type { TFile } from "obsidian";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { decide } from "./cacheDecision";
 import { createNoteCreation, type NoteCreationPorts } from "./noteCreation";
 import { PeriodicNoteIndex } from "./periodicNoteIndex";
 import { DEFAULT_PERIODIC_CONFIG, DEFAULT_SETTINGS } from "./settings/defaults";
@@ -373,15 +372,16 @@ describe("rollover", () => {
   });
 
   it("never rolls over from, or rewrites, a loose filename match", async () => {
-    const index = new PeriodicNoteIndex();
-    for (const basename of ["2026-07-01", "2026-07-04 Meeting"]) {
-      const match = decide(
-        { path: `${basename}.md`, basename, extension: "md", size: 10, frontmatter: {} },
-        DEFAULT_SETTINGS,
-        ["day"]
-      );
-      if (match) index.set(match);
-    }
+    const index = new PeriodicNoteIndex(() => DEFAULT_SETTINGS);
+    index.rebuild(
+      ["2026-07-01", "2026-07-04 Meeting"].map((basename) => ({
+        path: `${basename}.md`,
+        basename,
+        extension: "md",
+        size: 10,
+        frontmatter: {},
+      }))
+    );
     expect(index.find("2026-07-04 Meeting.md")?.matchData.exact).toBe(false);
 
     const sources: Record<string, string> = {
