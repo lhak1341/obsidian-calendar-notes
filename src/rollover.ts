@@ -75,47 +75,42 @@ function groupBlocks(lines: string[]): Block[] {
   return blocks;
 }
 
-export interface RolloverExtraction {
-  remainingContent: string;
-  itemsText: string;
-}
-
-// Pulls every unfinished top-level checkbox block out of `heading`'s section
-// in `content`. Returns the content with those blocks removed, plus the
-// extracted lines. If the heading isn't found, or nothing is unfinished,
-// `itemsText` is empty and `remainingContent` equals `content`.
-export function extractUnfinishedSection(content: string, heading: string): RolloverExtraction {
+// The text of every unfinished top-level checkbox block in the heading's
+// section, in order. Empty if the heading isn't found.
+export function extractUnfinishedBlocks(content: string, heading: string): string[] {
   const lines = content.split("\n");
   const section = findSection(lines, heading);
-  if (!section) {
-    return { remainingContent: content, itemsText: "" };
-  }
+  if (!section) return [];
 
   const sectionLines = lines.slice(section.headingIndex + 1, section.sectionEnd);
-  const blocks = groupBlocks(sectionLines);
+  return groupBlocks(sectionLines)
+    .filter((block) => block.unfinished)
+    .map((block) => sectionLines.slice(block.start, block.end).join("\n"));
+}
 
-  const kept: string[] = [];
-  const moved: string[] = [];
-  for (const block of blocks) {
+// Removes the given blocks from the heading's section in `content`, one
+// occurrence each. A block that has since been edited no longer matches and
+// stays, as does everything else.
+export function removeBlocks(content: string, heading: string, blocks: string[]): string {
+  const lines = content.split("\n");
+  const section = findSection(lines, heading);
+  if (!section) return content;
+
+  const sectionLines = lines.slice(section.headingIndex + 1, section.sectionEnd);
+  const pending = [...blocks];
+  const kept = groupBlocks(sectionLines).flatMap((block) => {
     const blockLines = sectionLines.slice(block.start, block.end);
-    if (block.unfinished) {
-      moved.push(...blockLines);
-    } else {
-      kept.push(...blockLines);
-    }
-  }
+    const match = block.unfinished ? pending.indexOf(blockLines.join("\n")) : -1;
+    if (match === -1) return blockLines;
+    pending.splice(match, 1);
+    return [];
+  });
 
-  if (moved.length === 0) {
-    return { remainingContent: content, itemsText: "" };
-  }
-
-  const newLines = [
+  return [
     ...lines.slice(0, section.headingIndex + 1),
     ...kept,
     ...lines.slice(section.sectionEnd),
-  ];
-
-  return { remainingContent: newLines.join("\n"), itemsText: moved.join("\n") };
+  ].join("\n");
 }
 
 // Inserts `itemsText` at the bottom of `heading`'s section in `content`. If

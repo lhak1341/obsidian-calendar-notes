@@ -18,7 +18,8 @@ export type OpenWithConfirm = (
   opts?: IOpenOpts
 ) => Promise<boolean>;
 
-// Opens the note for a period, asking first when it does not exist yet. While
+// Opens the note for a period, asking first when it does not exist yet.
+// Resolves whether it opened: false when declined or not created. While
 // the question for a period is on screen, another click on it does nothing.
 export function createOpenWithConfirm(ask: AskToCreate): OpenWithConfirm {
   const asking = new Set<string>();
@@ -38,7 +39,6 @@ export function createOpenWithConfirm(ask: AskToCreate): OpenWithConfirm {
       }
       if (!ok) return false;
     }
-    await plugin.openPeriodicNote(granularity, date, opts);
-    return true;
+    return plugin.openPeriodicNote(granularity, date, opts);
   };
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { extractUnfinishedSection, insertRolledOverItems } from "./rollover";
+import { extractUnfinishedBlocks, insertRolledOverItems, removeBlocks } from "./rollover";
 
-describe("extractUnfinishedSection", () => {
-  it("moves unfinished checkboxes and leaves finished ones behind", () => {
+describe("extractUnfinishedBlocks", () => {
+  it("returns unfinished checkboxes and leaves out finished ones", () => {
     const content = [
       "# Plan",
       "- [ ] Task A",
@@ -14,15 +14,10 @@ describe("extractUnfinishedSection", () => {
       "Some notes",
     ].join("\n");
 
-    const { remainingContent, itemsText } = extractUnfinishedSection(content, "# Plan");
-
-    expect(itemsText).toBe("- [ ] Task A\n- [ ] Task C");
-    expect(remainingContent).toBe(
-      ["# Plan", "- [x] Task B", "", "# Notes", "Some notes"].join("\n")
-    );
+    expect(extractUnfinishedBlocks(content, "# Plan")).toEqual(["- [ ] Task A", "- [ ] Task C"]);
   });
 
-  it("moves the whole indented block with an unfinished top-level checkbox", () => {
+  it("takes the whole indented block with an unfinished top-level checkbox", () => {
     const content = [
       "# Plan",
       "- [ ] Task A",
@@ -31,26 +26,21 @@ describe("extractUnfinishedSection", () => {
       "- [x] Task B",
     ].join("\n");
 
-    const { itemsText } = extractUnfinishedSection(content, "# Plan");
-
-    expect(itemsText).toBe("- [ ] Task A\n  - [ ] Sub task\n  Some note under it");
+    expect(extractUnfinishedBlocks(content, "# Plan")).toEqual([
+      "- [ ] Task A\n  - [ ] Sub task\n  Some note under it",
+    ]);
   });
 
   it("leaves an unfinished child behind when its parent is finished", () => {
     const content = ["# Plan", "- [x] Task A", "  - [ ] Sub task"].join("\n");
 
-    const { remainingContent, itemsText } = extractUnfinishedSection(content, "# Plan");
-
-    expect(itemsText).toBe("");
-    expect(remainingContent).toBe(content);
+    expect(extractUnfinishedBlocks(content, "# Plan")).toEqual([]);
   });
 
   it("treats any non-x marker as unfinished", () => {
-    const content = ["# Plan", "- [/] In progress"].join("\n");
-
-    const { itemsText } = extractUnfinishedSection(content, "# Plan");
-
-    expect(itemsText).toBe("- [/] In progress");
+    expect(extractUnfinishedBlocks("# Plan\n- [/] In progress", "# Plan")).toEqual([
+      "- [/] In progress",
+    ]);
   });
 
   it("stops the section at the next heading of the same or shallower level", () => {
@@ -62,25 +52,38 @@ describe("extractUnfinishedSection", () => {
       "- [ ] Not in Plan's section",
     ].join("\n");
 
-    const { itemsText } = extractUnfinishedSection(content, "# Plan");
-
-    expect(itemsText).toBe("- [ ] Still in Plan's section");
+    expect(extractUnfinishedBlocks(content, "# Plan")).toEqual(["- [ ] Still in Plan's section"]);
   });
 
-  it("is a no-op when the heading is missing", () => {
-    const content = "# Other\n- [ ] Task";
-    const result = extractUnfinishedSection(content, "# Plan");
+  it("finds nothing when the heading is missing", () => {
+    expect(extractUnfinishedBlocks("# Other\n- [ ] Task", "# Plan")).toEqual([]);
+  });
+});
 
-    expect(result.itemsText).toBe("");
-    expect(result.remainingContent).toBe(content);
+describe("removeBlocks", () => {
+  it("removes the given blocks, children included, and keeps the rest", () => {
+    const content = "# Plan\n- [ ] A\n  - [ ] Sub\n- [x] B\n- [ ] C\n\n# Notes\nText";
+
+    expect(removeBlocks(content, "# Plan", ["- [ ] A\n  - [ ] Sub", "- [ ] C"])).toBe(
+      "# Plan\n- [x] B\n\n# Notes\nText"
+    );
   });
 
-  it("is a no-op when nothing is unfinished", () => {
-    const content = "# Plan\n- [x] Done";
-    const result = extractUnfinishedSection(content, "# Plan");
+  it("keeps a block that was edited, finished, or gained a child", () => {
+    const content = "# Plan\n- [ ] A changed\n- [x] B\n- [ ] C\n  - [ ] New child";
 
-    expect(result.itemsText).toBe("");
-    expect(result.remainingContent).toBe(content);
+    expect(removeBlocks(content, "# Plan", ["- [ ] A", "- [ ] B", "- [ ] C"])).toBe(content);
+  });
+
+  it("removes one occurrence per block given", () => {
+    expect(removeBlocks("# Plan\n- [ ] A\n- [ ] A", "# Plan", ["- [ ] A"])).toBe("# Plan\n- [ ] A");
+  });
+
+  it("does not touch the same task in another section, or a note without the heading", () => {
+    const elsewhere = "# Plan\n\n# Later\n- [ ] A";
+
+    expect(removeBlocks(elsewhere, "# Plan", ["- [ ] A"])).toBe(elsewhere);
+    expect(removeBlocks("- [ ] A", "# Plan", ["- [ ] A"])).toBe("- [ ] A");
   });
 });
 

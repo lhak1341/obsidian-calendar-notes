@@ -5,7 +5,7 @@ import { createOpenWithConfirm } from "./openWithConfirm";
 
 const makePlugin = (noteExists: boolean) => ({
   cache: { getPeriodicNote: vi.fn().mockReturnValue(noteExists ? {} : null) },
-  openPeriodicNote: vi.fn().mockResolvedValue(undefined),
+  openPeriodicNote: vi.fn().mockResolvedValue(true),
 });
 
 const answering = (answer: boolean) => vi.fn().mockResolvedValue(answer);
@@ -27,6 +27,12 @@ describe("openWithConfirm", () => {
     expect(ask).toHaveBeenCalledOnce();
     expect(plugin.openPeriodicNote).toHaveBeenCalledOnce();
     expect(result).toBe(true);
+  });
+
+  it("reports that it did not open when the note could not be created", async () => {
+    const plugin = makePlugin(false);
+    plugin.openPeriodicNote.mockResolvedValue(false);
+    expect(await createOpenWithConfirm(answering(true))("day", moment(), plugin, true)).toBe(false);
   });
 
   it("does not open when the note is absent and the user cancels", async () => {

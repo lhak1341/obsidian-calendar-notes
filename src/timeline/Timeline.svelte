@@ -50,7 +50,7 @@
     date: Moment
   ) {
     const file = await plugin.getOrCreatePeriodicNote(granularity, date);
-    await view.leaf.openFile(file, { active: true });
+    if (file) await view.leaf.openFile(file, { active: true });
   }
 
   function updateComplicationVisibility() {

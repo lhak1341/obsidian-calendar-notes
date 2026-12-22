@@ -52,7 +52,7 @@ export function findStartupNoteConfig(
 ): { granularity: Granularity } | null {
   const s = get(settings);
   for (const granularity of granularities) {
-    if (s[granularity]?.openAtStartup) {
+    if (s[granularity]?.enabled && s[granularity]?.openAtStartup) {
       return { granularity };
     }
   }

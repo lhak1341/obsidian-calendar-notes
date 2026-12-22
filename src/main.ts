@@ -1,11 +1,10 @@
 import type { Moment } from "moment";
-import { addIcon, debounce, Notice, Plugin, type TFile } from "obsidian";
+import { addIcon, debounce, Plugin, type TFile } from "obsidian";
 import { get, writable } from "svelte/store";
 
 import { PeriodicNotesCache } from "./cache";
 import { HOVER_SOURCE_CALENDAR, VIEW_TYPE_CALENDAR } from "./calendar/constants";
 import { CalendarView } from "./calendar/view";
-import { configFor } from "./calendarSet";
 import { commandIds, getCommands } from "./commands";
 import { activeGranularities, displayConfigs, iconId } from "./granularity";
 import {
@@ -17,7 +16,7 @@ import {
 } from "./icons";
 import { addLegacySettingsCompat, type SettingsStore } from "./legacySettingsCompat";
 import { showFileMenu } from "./modal";
-import { getOrCreateNote, seedNoteFromTemplate } from "./noteCreation";
+import { createNoteCreation, type NoteCreation } from "./noteCreation";
 import { obsidianNoteCreationPorts } from "./obsidianNoteCreationPorts";
 import { type ISettings, PeriodicNotesSettingsTab } from "./settings";
 import { initializeLocaleConfigOnce } from "./settings/localization";
@@ -45,6 +44,7 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
   private ribbonEl: HTMLElement | null = null;
 
   public cache!: PeriodicNotesCache;
+  private noteCreation!: NoteCreation;
   private timelineManager!: TimelineManager;
   private settingsTab!: PeriodicNotesSettingsTab;
   private settingsEffects = createSettingsEffectsTracker();
@@ -72,19 +72,7 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
 
     this.registerEvent(
       this.app.workspace.on("periodic-notes:empty-note-created", (file, match) => {
-        const s = get(this.settings);
-        seedNoteFromTemplate(
-          this.noteCreationPorts(),
-          file.path,
-          file.basename,
-          match.granularity,
-          match.date,
-          configFor(s, match.granularity),
-          s
-        ).catch((error: unknown) => {
-          console.error("[Calendar Notes] could not apply the template to", file.path, error);
-          new Notice(`Calendar Notes: could not apply the template to ${file.basename}`);
-        });
+        void this.noteCreation.seed(file, match);
       })
     );
 
@@ -92,6 +80,9 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
 
     this.ribbonEl = null;
     this.cache = new PeriodicNotesCache(this.app, this.settings);
+    this.noteCreation = createNoteCreation(obsidianNoteCreationPorts(this.app, this.cache), () =>
+      get(this.settings)
+    );
     // Without this the cache's registered events outlive a plugin disable.
     this.addChild(this.cache);
     this.timelineManager = new TimelineManager(this.app, this, this);
@@ -220,31 +211,22 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
     }
   }
 
-  private noteCreationPorts() {
-    return obsidianNoteCreationPorts(this.app, this.cache);
-  }
-
-  public async getOrCreatePeriodicNote(granularity: Granularity, date: Moment): Promise<TFile> {
-    const s = get(this.settings);
-    return getOrCreateNote(
-      this.noteCreationPorts(),
-      granularity,
-      date,
-      configFor(s, granularity),
-      s
-    );
+  public getOrCreatePeriodicNote(granularity: Granularity, date: Moment): Promise<TFile | null> {
+    return this.noteCreation.getOrCreate(granularity, date);
   }
 
   public async openPeriodicNote(
     granularity: Granularity,
     date: Moment,
     opts?: IOpenOpts
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { inNewSplit = false } = opts ?? {};
     const { workspace } = this.app;
     const file = await this.getOrCreatePeriodicNote(granularity, date);
+    if (!file) return false;
 
     const leaf = inNewSplit ? workspace.getLeaf("split") : workspace.getLeaf(false);
     await leaf.openFile(file, { active: true });
+    return true;
   }
 }

@@ -37,8 +37,8 @@ const day = (template: string, format = "YYYY-MM-DD") =>
   render(template, { granularity: "day", format });
 
 describe("day notes", () => {
-  it("replaces {{date}} and {{title}} with the filename", () => {
-    expect(day("{{date}} / {{title}}")).toBe("FILE / FILE");
+  it("replaces {{date}} with the date in the note's format, {{title}} with the filename", () => {
+    expect(day("{{date}} / {{title}}", "YYYY/MM/DD")).toBe("2024/03/15 / FILE");
   });
 
   it("replaces {{time}} with the current time", () => {
@@ -46,7 +46,7 @@ describe("day notes", () => {
   });
 
   it("is case-insensitive and tolerates inner spaces", () => {
-    expect(day("{{ DATE }} {{ Title }} {{TIME}}")).toBe("FILE FILE 13:45");
+    expect(day("{{ DATE }} {{ Title }} {{TIME}}")).toBe("2024-03-15 FILE 13:45");
   });
 
   it("renders {{yesterday}} and {{tomorrow}} in the note's format", () => {
@@ -93,7 +93,7 @@ describe("week notes", () => {
   });
 
   it("still replaces {{date}} and {{title}}, but not the day-only forms", () => {
-    expect(week("{{date}} {{title}}")).toBe("FILE FILE");
+    expect(week("{{date}} {{title}}")).toBe("2024-W11 FILE");
     expect(week("{{date:YYYY}} {{yesterday}} {{time:HH}}")).toBe(
       "{{date:YYYY}} {{yesterday}} {{time:HH}}"
     );
@@ -145,7 +145,7 @@ describe("month, quarter and year notes", () => {
   });
 
   it("still replaces {{date}} and {{title}}", () => {
-    expect(month("{{date}} {{title}}")).toBe("FILE FILE");
+    expect(month("{{date}} {{title}}")).toBe("2024-03 FILE");
   });
 });
 

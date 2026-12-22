@@ -85,8 +85,10 @@ export interface IOpenOpts {
 export interface INoteOps {
   settings: Readable<ISettings>;
 
-  openPeriodicNote(granularity: Granularity, date: Moment, opts?: IOpenOpts): Promise<void>;
-  getOrCreatePeriodicNote(granularity: Granularity, date: Moment): Promise<TFile>;
+  // Resolves false when the note could not be created. Both report that to the
+  // user themselves, so callers have nothing to handle.
+  openPeriodicNote(granularity: Granularity, date: Moment, opts?: IOpenOpts): Promise<boolean>;
+  getOrCreatePeriodicNote(granularity: Granularity, date: Moment): Promise<TFile | null>;
 }
 
 // Queries over which vault files are periodic notes. PeriodicNotesCache implements it.

@@ -1,22 +1,25 @@
 import type { Moment } from "moment";
 import type { TFile } from "obsidian";
 
-import { extractUnfinishedSection, insertRolledOverItems } from "./rollover";
+import { configFor } from "./calendarSet";
+import { extractUnfinishedBlocks, insertRolledOverItems, removeBlocks } from "./rollover";
 import { renderTemplate } from "./templateEngine";
-import type { Granularity, ISettings, PeriodicConfig, ResolvedPeriodicConfig } from "./types";
-
-export type RolloverSettings = Pick<ISettings, "rolloverUnfinishedTasks" | "rolloverHeading">;
+import type { Granularity, ISettings } from "./types";
 
 // Vault/cache I/O the orchestration needs, narrowed to exactly these
 // operations so tests can stub plain functions instead of faking Obsidian's
-// App/Vault. Rollover source is addressed by path, not TFile — resolving a
-// path to a real TFile (and guarding against it being a folder or missing)
-// stays in the port implementation, closer to app.vault.
+// App/Vault. Notes other than the created one are addressed by path: resolving
+// a path to a real TFile stays in the port implementation, closer to app.vault.
 export interface NoteCreationPorts {
   // The already-indexed note for this period, or null.
   findExisting(granularity: Granularity, date: Moment): TFile | null;
-  readTemplate(path: string | undefined): Promise<string>;
-  resolvePath(filename: string, cfg: PeriodicConfig): Promise<string>;
+  // The vault path of a note called `filename` (which may hold folders) in `folder`.
+  resolvePath(folder: string, filename: string): string;
+  // The file on disk at this path, indexed or not, or null.
+  findFile(path: string): TFile | null;
+  // null if there is no such template; rejects if it can't be read.
+  readTemplate(path: string): Promise<string | null>;
+  // Creates the missing parent folders too.
   createNote(path: string, contents: string): Promise<TFile>;
   // Writes contents only if the file is still empty when the write happens.
   // Returns whether it wrote.
@@ -25,125 +28,161 @@ export interface NoteCreationPorts {
   findNearestBeforePath(date: Moment): string | null;
   // null if the path doesn't resolve to a readable file.
   readSource(path: string): Promise<string | null>;
-  modifySource(path: string, contents: string): Promise<void>;
+  // Rewrites the file from its text at the moment of writing, in one step.
+  updateSource(path: string, update: (current: string) => string): Promise<void>;
+  notify(message: string): void;
+}
+
+export interface NoteCreation {
+  // The note for this period, created from its template if there is none.
+  // Null if it could not be created; the user has already been told.
+  getOrCreate(granularity: Granularity, date: Moment): Promise<TFile | null>;
+  // Fills a note the user just created by hand (an empty file whose name
+  // matches a periodic format) with what a created note gets. Returns whether
+  // it wrote anything. Never rejects; the user is told about a failure.
+  seed(
+    file: { path: string; basename: string },
+    match: { granularity: Granularity; date: Moment }
+  ): Promise<boolean>;
+}
+
+interface RolloverSource {
+  path: string;
+  heading: string;
+  blocks: string[];
 }
 
 interface RenderedNote {
   contents: string;
-  rolloverSource: { path: string; remainingContent: string } | null;
+  rolloverSource: RolloverSource | null;
 }
 
-// Renders the template and, for day notes with rollover enabled, folds in
-// unfinished tasks from the nearest earlier day note.
-async function renderPeriodicNote(
-  ports: NoteCreationPorts,
-  filename: string,
-  granularity: Granularity,
-  date: Moment,
-  cfg: ResolvedPeriodicConfig,
-  rollover: RolloverSettings
-): Promise<RenderedNote> {
-  const templateContents = await ports.readTemplate(cfg.templatePath);
-  let contents = renderTemplate(templateContents, {
-    filename,
-    granularity,
-    date,
-    format: cfg.format,
-    now: window.moment(),
-  });
+function basenameOf(path: string): string {
+  return (path.split("/").pop() ?? path).replace(/\.md$/, "");
+}
 
-  let rolloverSource: RenderedNote["rolloverSource"] = null;
-  const { rolloverUnfinishedTasks, rolloverHeading } = rollover;
-  if (granularity === "day" && rolloverUnfinishedTasks && rolloverHeading) {
-    const sourcePath = ports.findNearestBeforePath(date);
-    const sourceContent = sourcePath ? await ports.readSource(sourcePath) : null;
-    if (sourcePath && sourceContent !== null) {
-      const { remainingContent, itemsText } = extractUnfinishedSection(
-        sourceContent,
-        rolloverHeading
+// How notices name a note: with its folders, since a nested format can leave
+// only a day number as the file's own name.
+function displayName(path: string): string {
+  return path.replace(/\.md$/, "");
+}
+
+export function createNoteCreation(
+  ports: NoteCreationPorts,
+  getSettings: () => ISettings
+): NoteCreation {
+  // Creations under way, by path. A second request joins the first, and the
+  // plugin's own new file is not mistaken for one made by hand.
+  const creating = new Map<string, Promise<TFile | null>>();
+
+  // A template that is missing or unreadable costs the note its template, not
+  // its existence.
+  async function templateContents(templatePath: string | undefined): Promise<string> {
+    if (!templatePath || templatePath === "/") return "";
+    try {
+      const contents = await ports.readTemplate(templatePath);
+      if (contents !== null) return contents;
+    } catch (error) {
+      console.error("[Calendar Notes] could not read the template", templatePath, error);
+    }
+    ports.notify(`could not read the template "${templatePath}", so the note starts without it`);
+    return "";
+  }
+
+  // Renders the template and, for today's note with rollover enabled, copies in
+  // unfinished tasks from the nearest earlier day note.
+  async function render(
+    title: string,
+    granularity: Granularity,
+    date: Moment
+  ): Promise<RenderedNote> {
+    const settings = getSettings();
+    const cfg = configFor(settings, granularity);
+    const now = window.moment();
+    const contents = renderTemplate(await templateContents(cfg.templatePath), {
+      filename: title,
+      granularity,
+      date,
+      format: cfg.format,
+      now,
+    });
+
+    const { rolloverUnfinishedTasks, rolloverHeading: heading } = settings;
+    const rollsOver =
+      granularity === "day" && rolloverUnfinishedTasks && heading && date.isSame(now, "day");
+    const path = rollsOver ? ports.findNearestBeforePath(date) : null;
+    const source = path ? await ports.readSource(path) : null;
+    if (!path || source === null) return { contents, rolloverSource: null };
+
+    const blocks = extractUnfinishedBlocks(source, heading);
+    if (!blocks.length) return { contents, rolloverSource: null };
+    return {
+      contents: insertRolledOverItems(contents, heading, blocks.join("\n")),
+      rolloverSource: { path, heading, blocks },
+    };
+  }
+
+  // Runs only once the new note holds the tasks, so a failure duplicates a task
+  // instead of losing it.
+  async function stripSource(source: RolloverSource | null): Promise<void> {
+    if (!source) return;
+    try {
+      await ports.updateSource(source.path, (current) =>
+        removeBlocks(current, source.heading, source.blocks)
       );
-      if (itemsText) {
-        contents = insertRolledOverItems(contents, rolloverHeading, itemsText);
-        rolloverSource = { path: sourcePath, remainingContent };
-      }
+    } catch (error) {
+      console.error("[Calendar Notes] could not remove moved tasks from", source.path, error);
+      ports.notify(
+        `could not remove the unfinished tasks from ${displayName(source.path)}, so they are now in both notes`
+      );
     }
   }
 
-  return { contents, rolloverSource };
-}
-
-// Renders a periodic note from its template, folds in rolled-over unfinished
-// tasks (if enabled), creates the note, and only then strips those tasks from
-// the source note — so a failure between create and strip duplicates a task
-// instead of losing it.
-export async function createNoteFromTemplate(
-  ports: NoteCreationPorts,
-  granularity: Granularity,
-  date: Moment,
-  cfg: ResolvedPeriodicConfig,
-  rollover: RolloverSettings
-): Promise<TFile> {
-  const filename = date.format(cfg.format);
-  const { contents, rolloverSource } = await renderPeriodicNote(
-    ports,
-    filename,
-    granularity,
-    date,
-    cfg,
-    rollover
-  );
-
-  const destPath = await ports.resolvePath(filename, cfg);
-  const file = await ports.createNote(destPath, contents);
-
-  if (rolloverSource) {
-    await ports.modifySource(rolloverSource.path, rolloverSource.remainingContent);
+  async function create(
+    path: string,
+    granularity: Granularity,
+    date: Moment
+  ): Promise<TFile | null> {
+    try {
+      const { contents, rolloverSource } = await render(basenameOf(path), granularity, date);
+      const file = await ports.createNote(path, contents);
+      await stripSource(rolloverSource);
+      return file;
+    } catch (error) {
+      console.error("[Calendar Notes] could not create", path, error);
+      ports.notify(`could not create ${displayName(path)}`);
+      return null;
+    }
   }
 
-  return file;
-}
+  return {
+    async getOrCreate(granularity, date) {
+      const { folder, format } = configFor(getSettings(), granularity);
+      const path = ports.resolvePath(folder ?? "", date.format(format));
 
-// The note for this period if it exists, otherwise a freshly created one.
-export async function getOrCreateNote(
-  ports: NoteCreationPorts,
-  granularity: Granularity,
-  date: Moment,
-  cfg: ResolvedPeriodicConfig,
-  rollover: RolloverSettings
-): Promise<TFile> {
-  return (
-    ports.findExisting(granularity, date) ??
-    createNoteFromTemplate(ports, granularity, date, cfg, rollover)
-  );
-}
+      const underWay = creating.get(path);
+      if (underWay) return underWay;
 
-// Fills a note the user just created by hand (an empty file whose name matches
-// a periodic format) with the same template + rollover a command-created note
-// gets. `filename` is the file's own basename: a strict match may use any of
-// the config's possible formats, so it can differ from `date.format(cfg.format)`.
-// Writes only if the file is still empty, and strips the rollover source only
-// if it wrote. Returns whether it seeded.
-export async function seedNoteFromTemplate(
-  ports: NoteCreationPorts,
-  path: string,
-  filename: string,
-  granularity: Granularity,
-  date: Moment,
-  cfg: ResolvedPeriodicConfig,
-  rollover: RolloverSettings
-): Promise<boolean> {
-  const { contents, rolloverSource } = await renderPeriodicNote(
-    ports,
-    filename,
-    granularity,
-    date,
-    cfg,
-    rollover
-  );
+      const existing = ports.findExisting(granularity, date) ?? ports.findFile(path);
+      if (existing) return existing;
 
-  const seeded = await ports.seedIfEmpty(path, contents);
-  if (seeded && rolloverSource) {
-    await ports.modifySource(rolloverSource.path, rolloverSource.remainingContent);
-  }
-  return seeded;
+      const creation = create(path, granularity, date).finally(() => creating.delete(path));
+      creating.set(path, creation);
+      return creation;
+    },
+
+    async seed(file, { granularity, date }) {
+      if (creating.has(file.path)) return false;
+      try {
+        const { contents, rolloverSource } = await render(file.basename, granularity, date);
+        const seeded = await ports.seedIfEmpty(file.path, contents);
+        if (seeded) await stripSource(rolloverSource);
+        return seeded;
+      } catch (error) {
+        console.error("[Calendar Notes] could not apply the template to", file.path, error);
+        ports.notify(`could not apply the template to ${displayName(file.path)}`);
+        return false;
+      }
+    },
+  };
 }

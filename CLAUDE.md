@@ -12,6 +12,9 @@ Repo-specific gotchas below.
   `bun run deploy` targets the real vault, so deploy with
   `bun run build && OBSIDIAN_VAULT_DIR="$PWD/calendar-notes-test-vault/.obsidian/plugins" bun run scripts/deploy.mjs`,
   then `obsidian vault=calendar-notes-test-vault plugin:reload id=obsidian-calendar-notes`.
+  Rollover fills only today's note, so a scratch note with an old date never triggers it:
+  point `day.folder` at a scratch folder instead (this also keeps the nearest-earlier lookup
+  off other notes), and wait out the 300 ms reindex debounce before checking.
 - The settings tab (`src/settings/index.ts`) is declarative `getSettingDefinitions()`, no
   Svelte; every control key routes through `src/settings/controlKeys.ts`. Never call
   `update()` from a keystroke: it rebuilds the row and drops the input being typed in.
@@ -31,9 +34,9 @@ Repo-specific gotchas below.
   rather than building an `App`/`Vault` fake.
 - Every note-creation trigger funnels through `src/noteCreation.ts`: command, ribbon
   icon, calendar click, next/prev nav and startup auto-open via `getOrCreatePeriodicNote`
-  in `src/main.ts` (-> `getOrCreateNote`), and hand-made empty files via the cache's
-  `periodic-notes:empty-note-created` event (-> `seedNoteFromTemplate`). Hook
-  creation-time behavior (template, rollover, write order) there, not in `main.ts`.
+  in `src/main.ts` (-> `getOrCreate`), and hand-made empty files via the cache's
+  `periodic-notes:empty-note-created` event (-> `seed`). Hook creation-time behavior
+  (template, rollover, write order, failure notices) there, not in `main.ts` or callers.
   The Obsidian side of the ports is `src/obsidianNoteCreationPorts.ts` (forwards only).
 - The settings UI edits the store's settings object in place (`writeControl` in
   `controlKeys.ts`), so never keep a reference as "previous settings" — compare a

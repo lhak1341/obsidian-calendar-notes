@@ -3,24 +3,6 @@ import { normalizePath, Notice, TFile, type App } from "obsidian";
 import type { PeriodicNotesCache } from "./cache";
 import type { NoteCreationPorts } from "./noteCreation";
 import { noteFilePath, parentFolders } from "./notePath";
-import type { PeriodicConfig } from "./types";
-
-async function getTemplateContents(app: App, templatePath: string | undefined): Promise<string> {
-  const { metadataCache, vault } = app;
-  const normalizedTemplatePath = normalizePath(templatePath ?? "");
-  if (templatePath === "/") {
-    return "";
-  }
-
-  try {
-    const templateFile = metadataCache.getFirstLinkpathDest(normalizedTemplatePath, "");
-    return templateFile ? await vault.cachedRead(templateFile) : "";
-  } catch (err) {
-    console.error(`Failed to read the template '${normalizedTemplatePath}'`, err);
-    new Notice("Failed to read the note template");
-    return "";
-  }
-}
 
 async function ensureFolderExists(app: App, path: string): Promise<void> {
   for (const dir of parentFolders(path)) {
@@ -30,31 +12,32 @@ async function ensureFolderExists(app: App, path: string): Promise<void> {
   }
 }
 
-async function getNoteCreationPath(
-  app: App,
-  filename: string,
-  periodicConfig: PeriodicConfig
-): Promise<string> {
-  const path = normalizePath(noteFilePath(periodicConfig.folder ?? "", filename));
-  await ensureFolderExists(app, path);
-  return path;
-}
-
 // Obsidian-backed adapter for the note creation seam. Forwards only: the
 // rollover/seeding policy lives in noteCreation.ts.
 export function obsidianNoteCreationPorts(
   app: App,
   cache: Pick<PeriodicNotesCache, "getPeriodicNote" | "findNearestBefore">
 ): NoteCreationPorts {
-  const { vault } = app;
+  const { metadataCache, vault } = app;
+  const findFile = (path: string): TFile | null => {
+    const file = vault.getAbstractFileByPath(path);
+    return file instanceof TFile ? file : null;
+  };
   return {
     findExisting: (granularity, date) => cache.getPeriodicNote(granularity, date),
-    readTemplate: (path) => getTemplateContents(app, path),
-    resolvePath: (filename, cfg) => getNoteCreationPath(app, filename, cfg),
-    createNote: (path, contents) => vault.create(path, contents),
+    resolvePath: (folder, filename) => normalizePath(noteFilePath(folder, filename)),
+    findFile,
+    readTemplate: async (path) => {
+      const file = metadataCache.getFirstLinkpathDest(normalizePath(path), "");
+      return file ? vault.cachedRead(file) : null;
+    },
+    createNote: async (path, contents) => {
+      await ensureFolderExists(app, path);
+      return vault.create(path, contents);
+    },
     seedIfEmpty: async (path, contents) => {
-      const file = vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) return false;
+      const file = findFile(path);
+      if (!file) return false;
       let seeded = false;
       await vault.process(file, (data) => {
         if (data !== "") return data;
@@ -65,12 +48,15 @@ export function obsidianNoteCreationPorts(
     },
     findNearestBeforePath: (date) => cache.findNearestBefore("day", date)?.filePath ?? null,
     readSource: async (path) => {
-      const file = vault.getAbstractFileByPath(path);
-      return file instanceof TFile ? vault.cachedRead(file) : null;
+      const file = findFile(path);
+      return file ? vault.cachedRead(file) : null;
     },
-    modifySource: async (path, contents) => {
-      const file = vault.getAbstractFileByPath(path);
-      if (file instanceof TFile) await vault.modify(file, contents);
+    updateSource: async (path, update) => {
+      const file = findFile(path);
+      if (file) await vault.process(file, update);
+    },
+    notify: (message) => {
+      new Notice(`Calendar Notes: ${message}`);
     },
   };
 }

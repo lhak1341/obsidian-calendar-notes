@@ -3,6 +3,7 @@ import type { Moment, unitOfTime } from "moment";
 import type { Granularity } from "./types";
 
 export interface TemplateContext {
+  // The file's own name, without folders or extension.
   filename: string;
   granularity: Granularity;
   // The note's date. Never mutated.
@@ -58,9 +59,9 @@ function applyPeriodVariable(contents: string, ctx: TemplateContext): string {
 export function renderTemplate(rawTemplate: string, ctx: TemplateContext): string {
   const { filename, granularity, date, format, now } = ctx;
   let contents = rawTemplate
-    .replace(/{{\s*date\s*}}/gi, filename)
+    .replace(/{{\s*date\s*}}/gi, () => date.format(format))
     .replace(/{{\s*time\s*}}/gi, now.format("HH:mm"))
-    .replace(/{{\s*title\s*}}/gi, filename);
+    .replace(/{{\s*title\s*}}/gi, () => filename);
 
   if (granularity === "day") {
     contents = contents

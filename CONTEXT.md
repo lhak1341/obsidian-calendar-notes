@@ -5,6 +5,13 @@ strictly matches a periodic format) with the same template, and for day notes th
 rollover, that a command-created note gets. Writes only if the file is still empty.
 Contrast with creating, where the plugin makes the file itself.
 
+**Rollover** — moving unfinished tasks out of the nearest earlier day note and into today's,
+when today's note is created or seeded. Only today's note receives them: a note made for a
+past or future day never takes tasks from another note. Exactly the tasks that were copied
+are removed from the earlier note, and only once the new note holds them; whatever was
+written there in the meantime stays. If something fails, a task ends up in both notes, never
+in neither.
+
 **Frontmatter match** — a note whose frontmatter has a granularity key (`day: 2024-01-15`)
 with a valid ISO-style date. Always outranks a filename match, whatever the filename
 format is. An unparseable value is skipped, not fatal. Which file is which period is
@@ -14,7 +21,8 @@ same answer, whatever events led there.
 **Template variable** — a `{{...}}` placeholder in a periodic note's template, filled by
 `renderTemplate` (`src/templateEngine.ts`) when a note is created or seeded. Which
 variables exist depends on the note's granularity:
-- all: `{{date}}`, `{{title}}` (the filename), `{{time}}` (current time, `HH:mm`)
+- all: `{{title}}` (the file's own name: `04` for `2026/03/04.md`), `{{date}}` (the note's
+  date in its full filename format: `2026/03/04`), `{{time}}` (current time, `HH:mm`)
 - day only: `{{yesterday}}`, `{{tomorrow}}`, `{{date:fmt}}`, `{{time:fmt}}` and offsets such as
   `{{date+1d:fmt}}`
 - week only: `{{monday:fmt}}` … `{{sunday:fmt}}`, relative to the locale's week
