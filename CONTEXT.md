@@ -28,6 +28,11 @@ Contrast with creating, where the plugin makes the file itself.
 is: one per "words per dot" words, at least one if the note exists, at most five. A Chinese
 or Japanese character counts as a word.
 
+**Timeline** — the label in the corner of a pane showing a periodic note, or a loose guess,
+that says which period it is, relative to today where that reads naturally ("Yesterday",
+"Last week"). Clicking it unfolds the week around the note's date.
+_Avoid_: complication
+
 **Rollover** — moving unfinished tasks out of the nearest earlier day note and into today's,
 when today's note is created or seeded. Only today's note receives them: a note made for a
 past or future day never takes tasks from another note. Exactly the tasks that were copied

@@ -1,116 +1,43 @@
 <script lang="ts">
   import type { Moment } from "moment";
+  import { untrack } from "svelte";
+  import type { Readable } from "svelte/store";
   import { fly } from "svelte/transition";
 
-  import type { PeriodicNoteCachedMetadata } from "src/types";
-  import { MarkdownView } from "obsidian";
-  import { get } from "svelte/store";
-  import { onMount } from "svelte";
-  import type { Granularity, IPeriodicNoteController } from "src/types";
-  import { getRelativeDate } from "src/utils";
   import RelativeIcon from "./RelativeIcon.svelte";
+  import type { TimelineContent } from "./timeline";
 
-  export let plugin: IPeriodicNoteController;
-  export let view: MarkdownView;
+  let {
+    timeline,
+    onClickDay,
+  }: {
+    timeline: Readable<TimelineContent | null>;
+    onClickDay: (date: Moment) => void;
+  } = $props();
 
-  let showTimeline = false;
-  let weekDays: Moment[] = [];
-  let today = window.moment();
-  let periodicData: PeriodicNoteCachedMetadata | null = null;
-  let relativeDataStr = "";
+  // untrack: one store for the life of the pane.
+  const content = untrack(() => timeline);
 
-  let settings = plugin.settings;
-  let showComplication = get(settings)?.enableTimelineComplication ?? false;
-
-  $: {
-    periodicData = view.file ? plugin.cache.find(view.file.path) : null;
-
-    if (periodicData) {
-      weekDays = generateWeekdays(today, periodicData.date);
-      relativeDataStr = getRelativeDate(
-        periodicData.granularity,
-        periodicData.date
-      );
-    }
-  }
-
-  function generateWeekdays(_today: Moment, selectedDate: Moment) {
-    let days: Moment[] = [];
-    let startOfWeek = selectedDate.clone().startOf("week");
-    let dayIter = startOfWeek.clone();
-    for (let i = 0; i < 7; i++) {
-      days.push(dayIter.clone());
-      dayIter = dayIter.add(1, "day");
-    }
-    return days;
-  }
-
-  async function openPeriodicNoteInView(
-    granularity: Granularity,
-    date: Moment
-  ) {
-    const file = await plugin.getOrCreatePeriodicNote(granularity, date);
-    if (file) await view.leaf.openFile(file, { active: true });
-  }
-
-  function updateComplicationVisibility() {
-    showComplication = $settings.enableTimelineComplication;
-  }
-
-  function toggleCalendarVisibility() {
-    showTimeline = !showTimeline;
-  }
-
-  function updateView() {
-    periodicData = view.file ? plugin.cache.find(view.file.path) : null;
-
-    if (periodicData) {
-      weekDays = generateWeekdays(today, periodicData.date);
-      relativeDataStr = getRelativeDate(
-        periodicData.granularity,
-        periodicData.date
-      );
-    }
-  }
-
-  onMount(() => {
-    plugin.registerEvent(plugin.app.workspace.on("file-open", updateView));
-    plugin.registerEvent(
-      plugin.app.workspace.on("periodic-notes:index-changed", () => updateView())
-    );
-    plugin.registerEvent(
-      plugin.app.workspace.on(
-        "periodic-notes:settings-updated",
-        updateComplicationVisibility
-      )
-    );
-  });
+  let unfolded = $state(false);
 </script>
 
-{#if showComplication && periodicData}
+{#if $content}
   <div class="timeline-container">
-    <div class="leaf-periodic-button" on:click={toggleCalendarVisibility}>
-      {#if periodicData.matchData.exact === false}
+    <div class="leaf-periodic-button" onclick={() => (unfolded = !unfolded)}>
+      {#if $content.looseGuess}
         <RelativeIcon />
       {/if}
-      {relativeDataStr}
+      {$content.label}
     </div>
-    {#if showTimeline}
+    {#if unfolded}
       <div class="timeline-view" in:fly={{ x: 8 }} out:fly={{ x: 8 }}>
-        {#each weekDays as weekDay}
-          <div
-            class="timeline-weekday"
-            class:is-selected={weekDay.isSame(periodicData.date, "day")}
-            class:is-today={weekDay.isSame(today, "day")}
-          >
+        {#each $content.week as { date, selected, today }}
+          <div class="timeline-weekday" class:is-selected={selected} class:is-today={today}>
             <div class="timeline-day-of-week">
-              {weekDay.format("ddd")}
+              {date.format("ddd")}
             </div>
-            <div
-              class="timeline-day"
-              on:click={() => openPeriodicNoteInView("day", weekDay)}
-            >
-              {weekDay.format("DD")}
+            <div class="timeline-day" onclick={() => onClickDay(date)}>
+              {date.format("DD")}
             </div>
           </div>
         {/each}

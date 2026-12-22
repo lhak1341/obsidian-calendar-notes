@@ -1,6 +1,8 @@
 # obsidian-calendar-notes
 
 House conventions for Obsidian plugin repos live in the `obsidian-plugin-dev` skill.
+The domain glossary is `CONTEXT.md`: where a skill says `GLOSSARY.md`, use that file and
+don't create a second one.
 Repo-specific gotchas below.
 
 - `bun run build` runs esbuild **and** eslint; errors surface as `ERROR` lines and an
@@ -29,8 +31,7 @@ Repo-specific gotchas below.
 - The settings tab (`src/settings/index.ts`) is declarative `getSettingDefinitions()`, no
   Svelte; every control key routes through `src/settings/controlKeys.ts`. Never call
   `update()` from a keystroke: it rebuilds the row and drops the input being typed in.
-  `src/timeline/` is Svelte 4 (`export let`, `$:`); the calendar UI is Svelte 5 runes.
-  Don't mix syntax within either area.
+  Every `.svelte` file uses Svelte 5 runes.
 - `vitest.config.ts` runs jsdom globally and aliases `obsidian` to an empty
   `src/__mocks__/obsidian.ts`, so code that reaches `instanceof TFile` or `new Notice`
   throws under test — keep those branches out of the unit under test.
@@ -49,9 +50,15 @@ Repo-specific gotchas below.
   `periodic-notes:empty-note-created` event (-> `seed`). Hook creation-time behavior
   (template, rollover, write order, failure notices) there, not in `main.ts` or callers.
   The Obsidian side of the ports is `src/obsidianNoteCreationPorts.ts` (forwards only).
-- When a dot is reread is decided in `src/calendar/calendarDots.ts` alone (no Svelte
-  components, tested directly); `CalendarPane` only forwards events to it and the grid only
-  says which periods are on screen. Don't add a refresh path in the `.svelte` files.
+- When a view looks again is decided in one plain module, tested directly, never in a
+  `.svelte` file: `src/calendar/calendarDots.ts` for dots (`CalendarPane` only forwards
+  events, the grid only says which periods are on screen), `src/timeline/timeline.ts` for a
+  pane's timeline. The timeline listens only while its store is subscribed, which is what
+  cleans up after a closed pane: add a trigger to `onChange` in `manager.ts`, never through
+  the plugin's `registerEvent`.
+- A file change in a background pane fires `layout-change` but no `file-open`.
+- `src/today.ts` is the one clock for "today". It announces day changes only; subscribe to it
+  instead of starting a timer.
 - Never format or compare a period's date directly. Name a period with `periodDate` and
   compare with `periodKey` (`src/period.ts`): a Sunday-start week opens on the last day of the
   previous ISO week, so formatting its first day names the wrong week. Test week code on

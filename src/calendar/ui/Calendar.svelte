@@ -3,6 +3,7 @@
   import { onDestroy, untrack } from "svelte";
   import { weekTokens } from "src/formatRules";
   import { periodDate, periodKey } from "src/period";
+  import { today } from "src/today";
   import { isMetaPressed } from "src/utils";
 
   import type { CalendarDots, ShownPeriod } from "../calendarDots";
@@ -11,7 +12,6 @@
   // ── Props ──────────────────────────────────────────────────────────────────
   let {
     displayedMonth = $bindable(window.moment()),
-    today = $bindable(window.moment()),
     selectedId = "",
     showWeekNums = false,
     useJapaneseWeekdays = false,
@@ -26,7 +26,6 @@
     onContextMenuWeek,
   }: {
     displayedMonth?: Moment;
-    today?: Moment;
     selectedId?: string;
     showWeekNums?: boolean;
     useJapaneseWeekdays?: boolean;
@@ -103,17 +102,17 @@
     untrack(() => dots.show(periods));
   });
 
-  // ── Heartbeat: keep today current ─────────────────────────────────────────
-  const heartbeat = setInterval(() => {
-    const now = window.moment();
-    displayedMonth = followToday(displayedMonth, today, now);
-    today = now;
-  }, 60_000);
-
-  onDestroy(() => clearInterval(heartbeat));
+  // ── Follow today into a new month ─────────────────────────────────────────
+  let previousToday = window.moment();
+  onDestroy(
+    today.subscribe((now) => {
+      displayedMonth = followToday(displayedMonth, previousToday, now);
+      previousToday = now;
+    })
+  );
 
   // Locale-aware "Today" label (e.g. "Today", "Aujourd'hui", etc.)
-  const todayDisplayStr = $derived(inCurrentLocale(today).calendar().split(/\d|\s/)[0]);
+  const todayDisplayStr = $derived(inCurrentLocale($today).calendar().split(/\d|\s/)[0]);
 
   // ── Helpers ────────────────────────────────────────────────────────────────
   function prevMonth() {
@@ -125,7 +124,7 @@
   }
 
   function resetMonth() {
-    displayedMonth = today.clone();
+    displayedMonth = $today.clone();
   }
 </script>
 
@@ -202,7 +201,7 @@
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
                 class="day"
-                class:today={date.isSame(today, "day")}
+                class:today={date.isSame($today, "day")}
                 class:active={selectedId === dayId}
                 class:adjacent-month={!date.isSame(displayedMonth, "month")}
                 onclick={(e) => onClickDay?.(date, isMetaPressed(e))}

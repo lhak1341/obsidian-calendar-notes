@@ -1,5 +1,5 @@
 import type { Moment } from "moment";
-import type { App, EventRef, TFile } from "obsidian";
+import type { App, TFile } from "obsidian";
 import type { Readable } from "svelte/store";
 
 export type Granularity =
@@ -112,5 +112,4 @@ export interface IHasNoteIndex {
 
 export interface IPeriodicNoteController extends INoteOps, IHasNoteIndex {
   app: App;
-  registerEvent(eventRef: EventRef): void;
 }

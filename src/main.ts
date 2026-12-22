@@ -45,7 +45,6 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
 
   public cache!: PeriodicNotesCache;
   private noteCreation!: NoteCreation;
-  private timelineManager!: TimelineManager;
   private settingsTab!: PeriodicNotesSettingsTab;
   private settingsEffects = createSettingsEffectsTracker();
   // Called after any change to the settings, locale or week start; the index
@@ -56,7 +55,6 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
   unload(): void {
     this.refreshIndexSoon.cancel();
     this.settingsTab?.hide();
-    this.timelineManager?.cleanup();
     super.unload();
   }
 
@@ -86,7 +84,7 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
     );
     // Without this the cache's registered events outlive a plugin disable.
     this.addChild(this.cache);
-    this.timelineManager = new TimelineManager(this.app, this, this);
+    this.addChild(new TimelineManager(this.app, this));
 
     this.openPeriodicNote = this.openPeriodicNote.bind(this);
 

@@ -2,11 +2,11 @@
   import { setIcon } from "obsidian";
   import { onMount } from "svelte";
 
-  let iconEl: HTMLElement;
+  let iconEl = $state<HTMLElement>();
 
   onMount(() => {
-    setIcon(iconEl, "forward-arrow");
+    if (iconEl) setIcon(iconEl, "forward-arrow");
   });
 </script>
 
-<span bind:this={iconEl} />
+<span bind:this={iconEl}></span>
