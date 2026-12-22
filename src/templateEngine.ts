@@ -1,5 +1,6 @@
 import type { Moment, unitOfTime } from "moment";
 
+import { DEFAULT_FORMAT } from "./constants";
 import type { Granularity } from "./types";
 
 export interface TemplateContext {
@@ -85,4 +86,21 @@ export function renderTemplate(rawTemplate: string, ctx: TemplateContext): strin
   }
 
   return contents;
+}
+
+// The variable that stands for the note's own period, in each kind of template.
+// Any weekday would do for a week: all seven are in the note's row.
+const OWN_DATE_VARIABLE: Record<Granularity, string> = {
+  day: "date",
+  week: "monday",
+  month: "month",
+  quarter: "quarter",
+  year: "year",
+};
+
+// The template line that writes a note's date into its frontmatter, in the
+// format a frontmatter match reads. Settings offers it for formats whose names
+// are not enough.
+export function frontmatterDateLine(granularity: Granularity): string {
+  return `${granularity}: {{${OWN_DATE_VARIABLE[granularity]}:${DEFAULT_FORMAT[granularity]}}}`;
 }

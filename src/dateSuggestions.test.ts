@@ -3,6 +3,7 @@ import type { NLDResult } from "obsidian";
 import { describe, expect, it, vi } from "vitest";
 
 import { generateDateSuggestions } from "./dateSuggestions";
+import type { Granularity } from "./types";
 
 type Moment = ReturnType<typeof moment>;
 
@@ -93,6 +94,47 @@ describe("generateDateSuggestions", () => {
     expect(result[0].granularity).toBe("month");
     expect(result[1].granularity).toBe("day");
     expect(result[1].date.isSame(parsed, "day")).toBe(true);
+  });
+
+  it.each(["Next w", "NEXT W", " next w", "next w "])("suggests for %j what it does for 'next w'", (query) => {
+    const suggest = (q: string) =>
+      generateDateSuggestions(q, ["day", "week"], makeParseDate(), "gggg-[W]ww").map((r) => r.label);
+
+    expect(suggest(query)).toEqual(["next Wednesday", "next week"]);
+  });
+
+  it.each(["Today", "In 3 days", "3 Days ago"])("knows the quick suggestion %s in capitals", (query) => {
+    const result = generateDateSuggestions(query, ["day"], makeParseDate(), "gggg-[W]ww");
+    expect(result.map((r) => r.label)).toEqual([query.toLowerCase()]);
+  });
+
+  it("finds the kind of note in a freeform query in capitals, and parses it as typed", () => {
+    const query = "2 Weeks from now";
+    const parseDate = makeParseDate({ [query]: moment("2027-01-13") });
+
+    const result = generateDateSuggestions(query, ["day", "week"], parseDate, "gggg-[W]ww");
+
+    expect(result.map((r) => r.granularity)).toEqual(["week", "day"]);
+  });
+
+  it("does not suggest a kind that is turned off for a freeform query", () => {
+    const date = moment("2027-01-13");
+    const parseDate = makeParseDate({ "2 weeks from now": date, "August 1": date });
+    const kinds = (query: string, active: Granularity[]) =>
+      generateDateSuggestions(query, active, parseDate, "gggg-[W]ww").map((r) => r.granularity);
+
+    expect(kinds("2 weeks from now", ["day"])).toEqual(["day"]);
+    expect(kinds("2 weeks from now", ["week"])).toEqual(["week"]);
+    expect(kinds("August 1", ["month"])).toEqual([]);
+  });
+
+  it.each(["week thing", "month thing", "year thing"])("words the day it adds to '%s' as a day", (query) => {
+    const tomorrow = moment().add(1, "day");
+    const parseDate = makeParseDate({ [query]: tomorrow });
+
+    const result = generateDateSuggestions(query, ["day", "week", "month", "year"], parseDate, "gggg-[W]ww");
+
+    expect(result[1].label).toBe(`Tomorrow, ${tomorrow.format("MMMM DD")}`);
   });
 
   it("returns an empty array when nothing matches and the freeform parse is invalid", () => {

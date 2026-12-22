@@ -75,6 +75,15 @@ describe("the period's note", () => {
     expect(index.pathForPeriod("day", moment("2024-01-15"))).toBe("Daily/2024/2024-01-15.md");
   });
 
+  it("is not another year's, when only the folder names the year", () => {
+    const settings = settingsWith({ month: on({ format: "YYYY/MM" }) });
+    const index = indexOf(["2023/01.md"], settings);
+    const january = (year: number) => index.pathForPeriod("month", moment([year, 0, 1]));
+
+    expect(january(moment().year())).toBeNull();
+    expect(january(2023)).toBe("2023/01.md");
+  });
+
   it("is found at the vault root too, where the plugin's path has no folder", () => {
     const index = indexOf(["0/2024-01-15.md", "2024-01-15.md"]);
     expect(index.pathForPeriod("day", moment("2024-01-15"))).toBe("2024-01-15.md");

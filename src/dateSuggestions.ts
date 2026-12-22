@@ -12,6 +12,7 @@ export interface DateNavigationItem {
   label: string;
 }
 
+// `query` is trimmed and lowercase, like every label it is compared with.
 function getDateSuggestions(
   query: string,
   activeGranularities: Granularity[],
@@ -26,7 +27,7 @@ function getDateSuggestions(
     };
   };
 
-  const relativeExpr = query.match(/(next|last|this)/i);
+  const relativeExpr = query.match(/(next|last|this)/);
   if (relativeExpr) {
     const reference = relativeExpr[1];
     return [
@@ -46,7 +47,7 @@ function getDateSuggestions(
       .filter((items) => items.label.toLowerCase().startsWith(query));
   }
 
-  const relativeDate = query.match(/^in ([+-]?\d+)/i) || query.match(/^([+-]?\d+)/i);
+  const relativeDate = query.match(/^in ([+-]?\d+)/) || query.match(/^([+-]?\d+)/);
   if (relativeDate) {
     const timeDelta = relativeDate[1];
     return [
@@ -97,7 +98,7 @@ function getPeriodicNotesFromQuery(
 ): DateNavigationItem[] {
   let granularity: Granularity = "day";
 
-  const granularityExp = /\b(week|month|quarter|year)s?\b/.exec(query);
+  const granularityExp = /\b(week|month|quarter|year)s?\b/.exec(query.toLowerCase());
   if (granularityExp) {
     granularity = granularityExp[1] as Granularity;
   }
@@ -109,7 +110,7 @@ function getPeriodicNotesFromQuery(
   } else if (granularity === "day") {
     label = `${getRelativeDate(granularity, date)}, ${date.format("MMMM DD")}`;
   } else {
-    label = query;
+    label = query.trim();
   }
 
   const suggestions: DateNavigationItem[] = [
@@ -122,7 +123,7 @@ function getPeriodicNotesFromQuery(
 
   if (granularity !== "day") {
     suggestions.push({
-      label: `${getRelativeDate(granularity, date)}, ${date.format("MMMM DD")}`,
+      label: `${getRelativeDate("day", date)}, ${date.format("MMMM DD")}`,
       date,
       granularity: "day",
     });
@@ -131,7 +132,9 @@ function getPeriodicNotesFromQuery(
   return suggestions;
 }
 
-// query: what the user has typed in the date switcher.
+// query: what the user has typed in the date switcher. Capitals and spaces around
+// it make no difference to what is suggested; parseDate gets it as typed.
+// Only active granularities are ever suggested.
 // parseDate: nldates-obsidian's NLP date parser — the actual "understand
 // English" step; not reimplemented here, just injected so this stays
 // testable without a live plugin instance.
@@ -144,14 +147,20 @@ export function generateDateSuggestions(
   parseDate: (dateStr: string) => NLDResult,
   weekFormat: string
 ): DateNavigationItem[] {
-  const quickSuggestions = getDateSuggestions(query, activeGranularities, parseDate);
+  const quickSuggestions = getDateSuggestions(
+    query.trim().toLowerCase(),
+    activeGranularities,
+    parseDate
+  );
   if (quickSuggestions.length) {
     return quickSuggestions;
   }
 
   const dateInQuery = parseDate(query);
   if (dateInQuery.moment.isValid()) {
-    return getPeriodicNotesFromQuery(query, dateInQuery.moment, weekFormat);
+    return getPeriodicNotesFromQuery(query, dateInQuery.moment, weekFormat).filter((item) =>
+      activeGranularities.includes(item.granularity)
+    );
   }
   return [];
 }

@@ -19,6 +19,11 @@ expanded list adds the notes of shorter periods inside this one.
 the note is inside that kind's folder. The same rule holds for a frontmatter match, a strict
 filename match and a loose guess, so the same vault and settings always give the same answers.
 
+**Readable format** — a note format whose names each lead back to one period. Some need the
+folders in the format for that (`YYYY/MM`), and a note moved out of those folders is no longer
+recognized by its name. In a format that is not readable (`MMMM`, `YYYY-[W]ww`), some notes are
+taken for another period; a date in their frontmatter settles it.
+
 **Loose guess** — a note whose filename only starts with a date (`2026-03-04 standup`). It is
 related to that period but is never the period's note. Stepping to the next or previous period
 works from it as from any note of that period, and never lands on it.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dateStringFor, isIsoFormat, removeEscapedCharacters, splitFormatSegments, validateFormatComplexity, weekTokens } from "./formatRules";
+import { isIsoFormat, removeEscapedCharacters, splitFormatSegments, weekTokens } from "./formatRules";
 
 describe("splitFormatSegments", () => {
   it("returns a single segment for a non-nested format", () => {
@@ -45,39 +45,5 @@ describe("weekTokens", () => {
     expect(weekTokens("GGGG-[W]WW")).toEqual({ week: "WW", year: "GGGG" });
     expect(weekTokens("gggg-[W]ww")).toEqual({ week: "ww", year: "gggg" });
     expect(weekTokens("YYYY-MM-DD [W]")).toEqual({ week: "ww", year: "gggg" });
-  });
-});
-
-describe("validateFormatComplexity", () => {
-  it("is valid for a flat format", () => {
-    expect(validateFormatComplexity("YYYY-MM-DD", "day")).toBe("valid");
-  });
-
-  it("flags a nested day format whose basename lacks year, month or day", () => {
-    expect(validateFormatComplexity("YYYY/MM/DD", "day")).toBe("fragile-basename");
-  });
-
-  it("accepts a nested day format whose basename is complete", () => {
-    expect(validateFormatComplexity("YYYY/YYYY-MM-DD", "day")).toBe("valid");
-  });
-
-  it("does not flag nested formats for other granularities", () => {
-    expect(validateFormatComplexity("YYYY/MM", "month")).toBe("valid");
-  });
-
-  it("flags a format that cannot be parsed back strictly", () => {
-    expect(validateFormatComplexity("[abc]", "day")).toBe("loose-parsing");
-  });
-});
-
-describe("dateStringFor", () => {
-  const file = { path: "daily/2024/01/15.md", basename: "15", extension: "md" };
-
-  it("uses the basename when the format's basename is enough", () => {
-    expect(dateStringFor({ ...file, basename: "2024-01-15" }, "YYYY-MM-DD", "day")).toBe("2024-01-15");
-  });
-
-  it("uses the path tail, as deep as the format nests, for a fragile nested format", () => {
-    expect(dateStringFor(file, "YYYY/MM/DD", "day")).toBe("2024/01/15");
   });
 });

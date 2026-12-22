@@ -30,16 +30,5 @@ describe("configFor", () => {
     const cfg = configFor(settings, "day");
 
     expect(cfg.format).toBe("YYYY-MM-DD");
-    expect(cfg.possibleFormats).toEqual(["YYYY-MM-DD"]);
-  });
-
-  it("includes the bare basename as a fallback possible format for nested formats", () => {
-    const settings = settingsWith({
-      day: { enabled: true, openAtStartup: false, format: "YYYY/YYYY-MM-DD", folder: "" },
-    });
-
-    const cfg = configFor(settings, "day");
-
-    expect(cfg.possibleFormats).toEqual(["YYYY/YYYY-MM-DD", "YYYY-MM-DD"]);
   });
 });

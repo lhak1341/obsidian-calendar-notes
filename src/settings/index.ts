@@ -2,8 +2,9 @@ import { App, PluginSettingTab, Setting, type SettingDefinitionItem } from "obsi
 import { get } from "svelte/store";
 
 import { DEFAULT_FORMAT } from "src/constants";
-import { validateFormatComplexity } from "src/formatRules";
 import { displayConfigs } from "src/granularity";
+import { judgeFormat, type FormatVerdict } from "src/noteName";
+import { frontmatterDateLine } from "src/templateEngine";
 import { granularities, type Granularity } from "src/types";
 
 import type WeeklyNotesPlugin from "../main";
@@ -14,9 +15,20 @@ import {
   type IWeekStartOption,
 } from "./localization";
 import { getLocaleOptions, getWeekStartOptions } from "./utils";
-import { validateFolder, validateFormat, validateTemplate } from "./validation";
+import { validateFolder, validateTemplate } from "./validation";
 
 export type { ISettings } from "src/types";
+
+// What the format row says under the preview, above the frontmatter advice.
+function formatWarning(verdict: FormatVerdict, granularity: Granularity): string | null {
+  if (verdict === "needs-folders") {
+    return "The folders are part of the date, so a note moved out of them is no longer recognized. To move notes freely, include this in the frontmatter of your template:";
+  }
+  if (verdict === "unreadable") {
+    return `Some names in this format don't lead back to one ${granularity}. To use it anyway, include this in the frontmatter of your template:`;
+  }
+  return null;
+}
 
 const VAULT_WIDE = "Applies to the whole vault, so other plugins see it too.";
 
@@ -193,10 +205,8 @@ export class PeriodicNotesSettingsTab extends PluginSettingTab {
       status: () => {
         const c = config();
         if (!c?.enabled || !c.format) return null;
-        const broken =
-          validateFormat(c.format, granularity) !== "" ||
-          validateFormatComplexity(c.format, granularity) !== "valid";
-        return broken ? "warning" : null;
+        const verdict = judgeFormat(c.format, granularity);
+        return verdict === "unreadable" || verdict === "illegal" ? "warning" : null;
       },
       items,
     };
@@ -222,19 +232,15 @@ export class PeriodicNotesSettingsTab extends PluginSettingTab {
 
     const show = (format: string, input: HTMLInputElement) => {
       preview.setText(window.moment().format(format || fallback));
-      const problem = validateFormat(format, granularity);
-      error.setText(problem);
-      input.toggleClass("has-error", problem !== "");
+      const verdict = judgeFormat(format || fallback, granularity);
+      const illegal = verdict === "illegal";
+      error.setText(illegal ? "Format gives names with illegal characters or reserved words" : "");
+      input.toggleClass("has-error", illegal);
       warning.empty();
-      const complexity = format && !problem ? validateFormatComplexity(format, granularity) : "valid";
-      if (complexity === "valid") return;
-      warning.createDiv({
-        text:
-          complexity === "loose-parsing"
-            ? `Your filename format cannot be parsed. To use it for ${displayConfigs[granularity].periodicity} notes anyway, include this in the frontmatter of your template:`
-            : "Your base filename is not uniquely identifiable. To use this format anyway, include this in the frontmatter of your template:",
-      });
-      warning.createEl("pre").createEl("code", { text: `${granularity}: ${fallback}` });
+      const text = formatWarning(verdict, granularity);
+      if (!text) return;
+      warning.createDiv({ text });
+      warning.createEl("pre").createEl("code", { text: frontmatterDateLine(granularity) });
     };
 
     setting.addText((text) => {

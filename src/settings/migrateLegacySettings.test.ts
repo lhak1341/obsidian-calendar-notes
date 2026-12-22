@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { granularities } from "../types";
 import { DEFAULT_SETTINGS, DEFAULT_PERIODIC_CONFIG } from "./defaults";
 import { migrateLegacySettings, type LegacySavedData } from "./migrateLegacySettings";
 
@@ -7,6 +8,14 @@ describe("migrateLegacySettings", () => {
   it("returns DEFAULT_SETTINGS unchanged when there's nothing saved", () => {
     const result = migrateLegacySettings(null, false);
     expect(result).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("gives settings that can be edited without changing the defaults", () => {
+    const defaults = structuredClone(DEFAULT_SETTINGS);
+    const result = migrateLegacySettings(null, false);
+    for (const granularity of granularities) result[granularity]!.folder = "Edited";
+
+    expect(DEFAULT_SETTINGS).toEqual(defaults);
   });
 
   it("passes through current-format data untouched", () => {

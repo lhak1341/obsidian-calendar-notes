@@ -37,7 +37,8 @@ export function migrateLegacySettings(
   savedData: LegacySavedData,
   hasLegacyDailyNoteSettings: boolean
 ): ISettings {
-  const settings: ISettings = Object.assign({}, DEFAULT_SETTINGS, savedData || {});
+  // A copy: the settings UI edits the loaded settings in place.
+  const settings: ISettings = Object.assign(structuredClone(DEFAULT_SETTINGS), savedData || {});
 
   // Migration 1: old calendarSets array → flat fields.
   if (savedData?.calendarSets?.length) {

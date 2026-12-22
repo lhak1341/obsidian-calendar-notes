@@ -36,7 +36,9 @@ Repo-specific gotchas below.
   `src/__mocks__/obsidian.ts`, so code that reaches `instanceof TFile` or `new Notice`
   throws under test — keep those branches out of the unit under test.
   `src/__mocks__/setupMoment.ts` (vitest `setupFiles`) sets `window.moment` for every
-  test; other Obsidian-runtime globals are NOT polyfilled.
+  test; other Obsidian-runtime globals are NOT polyfilled. A one-off probe of `src/` under
+  plain `bun` needs both stand-ins too: set `window.moment` before a dynamic `import()`, and
+  `--preload` a `Bun.plugin` that defines the `obsidian` module.
   ESLint bans value imports of `moment` in `src/**/*.ts` (it ships with Obsidian; an
   import bundles a second copy) — use `window.moment`, `import type` is fine. Svelte
   files aren't covered by that rule.
@@ -59,8 +61,10 @@ Repo-specific gotchas below.
 - A file change in a background pane fires `layout-change` but no `file-open`.
 - `src/today.ts` is the one clock for "today". It announces day changes only; subscribe to it
   instead of starting a timer.
-- Never format or compare a period's date directly. Name a period with `periodDate` and
-  compare with `periodKey` (`src/period.ts`): a Sunday-start week opens on the last day of the
+- Never format, parse or compare a period's date directly. Name a period with `periodDate` and
+  compare with `periodKey` (`src/period.ts`); read a note's name back with `readNoteName` and
+  judge a format with `judgeFormat` (`src/noteName.ts`). Moment fills whatever a name leaves
+  out from today, so a direct parse of `2023/01.md`'s basename gives this year. A Sunday-start week opens on the last day of the
   previous ISO week, so formatting its first day names the wrong week. Test week code on
   Sunday 2027-01-03 (locale W02, its row's ISO W01, its own ISO week 2026-W53); on most 2026
   dates the two numberings agree and hide the bug.

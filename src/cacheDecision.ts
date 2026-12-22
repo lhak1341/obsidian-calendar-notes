@@ -1,7 +1,7 @@
 import { configFor } from "./calendarSet";
 import { DEFAULT_FORMAT } from "./constants";
 import { isInFolder } from "./folderRule";
-import { dateStringFor } from "./formatRules";
+import { readNoteName } from "./noteName";
 import { getLooselyMatchedDate } from "./parser";
 import type { Granularity, ISettings, PeriodicNoteCachedMetadata } from "./types";
 
@@ -24,9 +24,8 @@ function matchByFilename(
   const cfg = configFor(settings, granularity);
   if (!isInFolder(input.path, cfg.folder)) return null;
 
-  const dateInputStr = dateStringFor(input, cfg.possibleFormats[0], granularity);
-  const date = window.moment(dateInputStr, cfg.possibleFormats, true);
-  if (!date.isValid()) return null;
+  const date = readNoteName(input, cfg.format, granularity);
+  if (!date) return null;
 
   return {
     filePath: input.path,
