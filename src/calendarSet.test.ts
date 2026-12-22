@@ -42,14 +42,4 @@ describe("configFor", () => {
 
     expect(cfg.possibleFormats).toEqual(["YYYY/YYYY-MM-DD", "YYYY-MM-DD"]);
   });
-
-  it("flags ISO week formats", () => {
-    const settings = settingsWith({
-      week: { enabled: true, openAtStartup: false, format: "gggg-[W]ww", folder: "" },
-    });
-
-    const cfg = configFor(settings, "week");
-
-    expect(cfg.isIso).toBe(true);
-  });
 });

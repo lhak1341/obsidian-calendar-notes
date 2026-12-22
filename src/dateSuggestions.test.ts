@@ -71,14 +71,16 @@ describe("generateDateSuggestions", () => {
     expect(result[0].date.isSame(parsed, "day")).toBe(true);
   });
 
-  it("labels a week-granularity freeform match using the ISO week token when the format is ISO", () => {
-    const parsed = moment("2026-07-06"); // a Monday
-    const parseDate = makeParseDate({ "next week thing": parsed });
+  // Sunday 3 January 2027: locale week 2, and in ISO weeks the last day of 2026-W53.
+  it.each([
+    ["GGGG-[W]WW", "2027 Week 01"],
+    ["gggg-[W]ww", "2027 Week 02"],
+  ])("labels a week-granularity freeform match as %s names it", (format, label) => {
+    const parseDate = makeParseDate({ "week thing": moment("2027-01-03") });
 
-    const result = generateDateSuggestions("next week thing", ["week", "day"], parseDate, "GGGG-[W]WW");
+    const result = generateDateSuggestions("week thing", ["week", "day"], parseDate, format);
 
-    const weekItem = result.find((r) => r.granularity === "week");
-    expect(weekItem?.label).toMatch(/^\d{4} Week \d{2}$/);
+    expect(result.find((r) => r.granularity === "week")?.label).toBe(label);
   });
 
   it("adds a same-day companion suggestion for non-day freeform matches", () => {

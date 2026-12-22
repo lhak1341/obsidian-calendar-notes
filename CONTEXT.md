@@ -1,5 +1,11 @@
 # Domain glossary
 
+**Period** — the day, week, month, quarter or year a periodic note stands for. Every date in
+it means the same period, so a period has one name and one note, whichever of its days was
+opened. A week is always the locale's week, one row of the calendar; the note's format only
+decides how that week is numbered. A period is named from its first day, except that a format
+with ISO week numbers names a week from the Monday inside it.
+
 **Seeding** — filling a note the user just created by hand (an empty file whose name
 strictly matches a periodic format) with the same template, and for day notes the same
 rollover, that a command-created note gets. Writes only if the file is still empty.

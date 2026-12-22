@@ -12,9 +12,9 @@ export const DEFAULT_FORMAT = Object.freeze({
   year: DEFAULT_YEARLY_NOTE_FORMAT,
 });
 
+// No week entry: a week's label follows its note format (weekTokens).
 export const HUMANIZE_FORMAT = Object.freeze({
   day: "YYYY-MM-DD",
-  week: "[W]WW GGGG",
   month: "MMMM YYYY",
   quarter: "YYYY Q[Q]",
   year: "YYYY",

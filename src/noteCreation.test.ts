@@ -123,6 +123,20 @@ describe("getOrCreate", () => {
     expect(ports.createNote).toHaveBeenCalledWith("New/2026-07-05.md", "");
   });
 
+  // Sunday 5 July 2026 is the last day of ISO week 27, and opens a locale week.
+  it("gives a week one name and date, whichever of its days was asked for", async () => {
+    const ports = makePorts({ readTemplate: vi.fn().mockResolvedValue("{{date}}") });
+    const creation = setup(ports, { granularity: "week", config: { format: "GGGG-[W]WW" } });
+
+    await creation.getOrCreate("week", moment("2026-07-05"));
+    await creation.getOrCreate("week", moment("2026-07-08"));
+
+    expect(vi.mocked(ports.createNote).mock.calls).toEqual([
+      ["2026-W28.md", "2026-W28"],
+      ["2026-W28.md", "2026-W28"],
+    ]);
+  });
+
   it("does not mutate the caller's date", async () => {
     const ports = makePorts({ readTemplate: vi.fn().mockResolvedValue("{{monday:YYYY-MM-DD}}") });
     const date = moment(TODAY); // a Sunday

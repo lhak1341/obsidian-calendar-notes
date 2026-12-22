@@ -15,6 +15,8 @@ Repo-specific gotchas below.
   Rollover fills only today's note, so a scratch note with an old date never triggers it:
   point `day.folder` at a scratch folder instead (this also keeps the nearest-earlier lookup
   off other notes), and wait out the 300 ms reindex debounce before checking.
+  The date switcher can't be checked there: it needs `nldates-obsidian`, which isn't
+  installed.
 - The settings tab (`src/settings/index.ts`) is declarative `getSettingDefinitions()`, no
   Svelte; every control key routes through `src/settings/controlKeys.ts`. Never call
   `update()` from a keystroke: it rebuilds the row and drops the input being typed in.
@@ -38,6 +40,11 @@ Repo-specific gotchas below.
   `periodic-notes:empty-note-created` event (-> `seed`). Hook creation-time behavior
   (template, rollover, write order, failure notices) there, not in `main.ts` or callers.
   The Obsidian side of the ports is `src/obsidianNoteCreationPorts.ts` (forwards only).
+- Never format or compare a period's date directly. Name a period with `periodDate` and
+  compare with `periodKey` (`src/period.ts`): a Sunday-start week opens on the last day of the
+  previous ISO week, so formatting its first day names the wrong week. Test week code on
+  Sunday 2027-01-03 (locale W02, its row's ISO W01, its own ISO week 2026-W53); on most 2026
+  dates the two numberings agree and hide the bug.
 - The settings UI edits the store's settings object in place (`writeControl` in
   `controlKeys.ts`), so never keep a reference as "previous settings" — compare a
   fingerprint or clone (`createSettingsEffectsTracker`). Live-check settings logic with

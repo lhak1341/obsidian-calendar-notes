@@ -2,11 +2,12 @@
   import type { Moment } from "moment";
   import type { TFile } from "obsidian";
   import { onDestroy, untrack } from "svelte";
+  import { weekTokens } from "src/formatRules";
+  import { periodDate, periodKey } from "src/period";
   import { isMetaPressed } from "src/utils";
 
   import { createDotScheduler, type DotCell } from "./dotScheduler";
   import type { CalendarDot, GetDots } from "./types";
-  import { dayUID, weekUID } from "./types";
 
   // ── Props ──────────────────────────────────────────────────────────────────
   let {
@@ -15,6 +16,7 @@
     selectedId = "",
     showWeekNums = false,
     useJapaneseWeekdays = false,
+    weekFormat,
     getDots = async () => [],
     getNoteForDate = (_date: Moment): TFile | null => null,
     getNoteForWeek = (_date: Moment): TFile | null => null,
@@ -30,6 +32,8 @@
     selectedId?: string;
     showWeekNums?: boolean;
     useJapaneseWeekdays?: boolean;
+    // The week note's format: the row labels number weeks as it does.
+    weekFormat: string;
     getDots?: GetDots;
     getNoteForDate?: (date: Moment) => TFile | null;
     getNoteForWeek?: (date: Moment) => TFile | null;
@@ -73,35 +77,44 @@
     return window.moment.weekdaysShort(true);
   });
 
+  interface Week {
+    uid: string;
+    days: Moment[];
+  }
+
   const weeks = $derived.by(() => {
     const locale = window.moment().locale();
     const startOfMonth = displayedMonth.clone().locale(locale).date(1);
     const startOffset = startOfMonth.weekday();
     let date = startOfMonth.clone().subtract(startOffset, "days");
 
-    const result: { weekNum: number; days: Moment[] }[] = [];
+    const result: Week[] = [];
     for (let w = 0; w < 6; w++) {
       const days: Moment[] = [];
       for (let d = 0; d < 7; d++) {
         days.push(date.clone());
         date = date.clone().add(1, "day");
       }
-      result.push({ weekNum: days[0].week(), days });
+      result.push({ uid: periodKey("week", days[0]), days });
     }
     return result;
   });
+
+  function weekLabel(date: Moment): string {
+    return periodDate("week", date, weekFormat).format(`[W]${weekTokens(weekFormat).week}`);
+  }
 
   // ── Dot computation ────────────────────────────────────────────────────────
   const computeDots = createDotScheduler();
 
   function currentCells(): DotCell[] {
     const dayCells: DotCell[] = weeks
-      .flatMap((w: { weekNum: number; days: Moment[] }) => w.days)
-      .map((date: Moment) => ({ uid: dayUID(date), date, note: getNoteForDate(date) }));
+      .flatMap((w: Week) => w.days)
+      .map((date: Moment) => ({ uid: periodKey("day", date), date, note: getNoteForDate(date) }));
 
-    const weekCells: DotCell[] = weeks.map((w: { weekNum: number; days: Moment[] }) => {
+    const weekCells: DotCell[] = weeks.map((w: Week) => {
       const weekDate = w.days[0];
-      return { uid: weekUID(weekDate), date: weekDate, note: getNoteForWeek(weekDate) };
+      return { uid: w.uid, date: weekDate, note: getNoteForWeek(weekDate) };
     });
 
     return [...dayCells, ...weekCells];
@@ -205,16 +218,16 @@
       </tr>
     </thead>
     <tbody>
-      {#each weeks as week (week.weekNum)}
+      {#each weeks as week (week.uid)}
         <tr>
           {#if showWeekNums}
             {@const weekDate = week.days[0]}
-            {@const wDots = dotsByDate[weekUID(weekDate)] ?? []}
+            {@const wDots = dotsByDate[week.uid] ?? []}
             <td class="weeknum-td">
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
                 class="week-num"
-                class:active={selectedId === weekUID(weekDate)}
+                class:active={selectedId === week.uid}
                 onclick={(e) => onClickWeek?.(weekDate.clone().weekday(0), isMetaPressed(e))}
                 oncontextmenu={(e) => { e.preventDefault(); onContextMenuWeek?.(weekDate, e); }}
                 onpointerenter={(e) => onHoverWeek?.(weekDate, e)}
@@ -222,20 +235,21 @@
                 tabindex="0"
                 onkeydown={(e) => e.key === "Enter" && onClickWeek?.(weekDate.clone().weekday(0), false)}
               >
-                W{String(week.weekNum).padStart(2, "0")}
+                {weekLabel(weekDate)}
                 {@render dotList(wDots)}
               </div>
             </td>
           {/if}
 
           {#each week.days as date (date.format())}
-            {@const dDots = dotsByDate[dayUID(date)] ?? []}
+            {@const dayId = periodKey("day", date)}
+            {@const dDots = dotsByDate[dayId] ?? []}
             <td>
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
                 class="day"
                 class:today={date.isSame(today, "day")}
-                class:active={selectedId === dayUID(date)}
+                class:active={selectedId === dayId}
                 class:adjacent-month={!date.isSame(displayedMonth, "month")}
                 onclick={(e) => onClickDay?.(date, isMetaPressed(e))}
                 oncontextmenu={(e) => { e.preventDefault(); onContextMenuDay?.(date, e); }}

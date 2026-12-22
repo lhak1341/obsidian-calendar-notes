@@ -3,7 +3,9 @@
   import { Menu, type HoverParent, type TFile } from "obsidian";
   import { onDestroy, onMount, untrack } from "svelte";
 
+  import { configFor } from "src/calendarSet";
   import { displayConfigs } from "src/granularity";
+  import { periodKey } from "src/period";
   import { DEFAULT_SETTINGS } from "src/settings/defaults";
   import type { Granularity, IPeriodicNoteController, ISettings } from "src/types";
   import { HOVER_SOURCE_CALENDAR, VIEW_TYPE_CALENDAR } from "../constants";
@@ -11,7 +13,6 @@
   import Calendar from "./Calendar.svelte";
   import { askInModal } from "./confirmModal";
   import { createOpenWithConfirm } from "./openWithConfirm";
-  import { dayUID, weekUID } from "./types";
 
   // ── Props ──────────────────────────────────────────────────────────────────
   let { plugin, hoverParent }: { plugin: IPeriodicNoteController; hoverParent: HoverParent } =
@@ -21,19 +22,21 @@
   // these top-level reads are intentionally non-reactive.
   const p = untrack(() => plugin);
   const hover = untrack(() => hoverParent);
-  const openWithConfirm = createOpenWithConfirm(askInModal(p.app));
+  const openWithConfirm = createOpenWithConfirm(askInModal(p.app), () => weekFormat);
 
   // ── Settings ───────────────────────────────────────────────────────────────
   let showWeekNums = $state(DEFAULT_SETTINGS.showWeekNums);
   let useJapaneseWeekdays = $state(DEFAULT_SETTINGS.useJapaneseWeekdays);
   let wordsPerDot = $state(DEFAULT_SETTINGS.wordsPerDot);
   let shouldConfirmBeforeCreate = $state(DEFAULT_SETTINGS.shouldConfirmBeforeCreate);
+  let weekFormat = $state(configFor(DEFAULT_SETTINGS, "week").format);
 
   const unsubSettings = p.settings.subscribe((s: ISettings) => {
     showWeekNums = s.showWeekNums;
     useJapaneseWeekdays = s.useJapaneseWeekdays;
     wordsPerDot = s.wordsPerDot;
     shouldConfirmBeforeCreate = s.shouldConfirmBeforeCreate;
+    weekFormat = configFor(s, "week").format;
   });
 
   // ── Dot source ─────────────────────────────────────────────────────────────
@@ -45,12 +48,8 @@
 
   function syncSelectedId() {
     const file = p.app.workspace.getActiveFile();
-    if (!file) { selectedId = ""; return; }
-    const meta = p.cache.find(file.path);
-    if (!meta) { selectedId = ""; return; }
-    if (meta.granularity === "day") selectedId = dayUID(meta.date);
-    else if (meta.granularity === "week") selectedId = weekUID(meta.date);
-    else selectedId = "";
+    const meta = p.cache.find(file?.path);
+    selectedId = meta ? periodKey(meta.granularity, meta.date) : "";
   }
 
   // ── Event subscriptions ────────────────────────────────────────────────────
@@ -75,10 +74,6 @@
 
   // ── Calendar cells: day and week ───────────────────────────────────────────
   type CellGranularity = Extract<Granularity, "day" | "week">;
-  const uidFor: Record<CellGranularity, (date: Moment) => string> = {
-    day: dayUID,
-    week: weekUID,
-  };
 
   function getNote(granularity: CellGranularity, date: Moment): TFile | null {
     return plugin.cache.getPeriodicNote(granularity, date);
@@ -86,7 +81,7 @@
 
   async function handleClick(granularity: CellGranularity, date: Moment, inNewSplit: boolean) {
     if (await openWithConfirm(granularity, date, plugin, shouldConfirmBeforeCreate, { inNewSplit }))
-      selectedId = uidFor[granularity](date);
+      selectedId = periodKey(granularity, date);
   }
 
   // Our Open/Create item, then, for an existing note, the items Obsidian and
@@ -127,6 +122,7 @@
   {selectedId}
   {showWeekNums}
   {useJapaneseWeekdays}
+  {weekFormat}
   {getDots}
   getNoteForDate={(date) => getNote("day", date)}
   getNoteForWeek={(date) => getNote("week", date)}

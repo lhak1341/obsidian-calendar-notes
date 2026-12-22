@@ -2,6 +2,7 @@ import type { Moment } from "moment";
 import type { TFile } from "obsidian";
 
 import { configFor } from "./calendarSet";
+import { periodDate } from "./period";
 import { extractUnfinishedBlocks, insertRolledOverItems, removeBlocks } from "./rollover";
 import { renderTemplate } from "./templateEngine";
 import type { Granularity, ISettings } from "./types";
@@ -158,7 +159,8 @@ export function createNoteCreation(
   return {
     async getOrCreate(granularity, date) {
       const { folder, format } = configFor(getSettings(), granularity);
-      const path = ports.resolvePath(folder ?? "", date.format(format));
+      const namingDate = periodDate(granularity, date, format);
+      const path = ports.resolvePath(folder ?? "", namingDate.format(format));
 
       const underWay = creating.get(path);
       if (underWay) return underWay;
@@ -166,7 +168,7 @@ export function createNoteCreation(
       const existing = ports.findExisting(granularity, date) ?? ports.findFile(path);
       if (existing) return existing;
 
-      const creation = create(path, granularity, date).finally(() => creating.delete(path));
+      const creation = create(path, granularity, namingDate).finally(() => creating.delete(path));
       creating.set(path, creation);
       return creation;
     },

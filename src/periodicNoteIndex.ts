@@ -1,13 +1,10 @@
 import type { Moment } from "moment";
 
+import { periodKey } from "./period";
 import { granularities, type Granularity, type PeriodicNoteCachedMetadata } from "./types";
 
 function compareGranularity(a: Granularity, b: Granularity) {
   return granularities.indexOf(a) - granularities.indexOf(b);
-}
-
-function periodKey(granularity: Granularity, date: Moment): string {
-  return `${granularity}:${date.clone().startOf(granularity).valueOf()}`;
 }
 
 // What the plugin knows about which vault files are periodic notes, and every
@@ -95,12 +92,13 @@ export class PeriodicNoteIndex {
     date: Moment,
     includeFinerGranularities = false
   ): PeriodicNoteCachedMetadata[] {
+    const key = periodKey(granularity, date);
     const matches: PeriodicNoteCachedMetadata[] = [];
     for (const entry of this.byPath.values()) {
       if (
         (granularity === entry.granularity ||
           (includeFinerGranularities && compareGranularity(entry.granularity, granularity) <= 0)) &&
-        entry.date.isSame(date, granularity)
+        periodKey(granularity, entry.date) === key
       ) {
         matches.push(entry);
       }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dateStringFor, isIsoFormat, removeEscapedCharacters, splitFormatSegments, validateFormatComplexity } from "./formatRules";
+import { dateStringFor, isIsoFormat, removeEscapedCharacters, splitFormatSegments, validateFormatComplexity, weekTokens } from "./formatRules";
 
 describe("splitFormatSegments", () => {
   it("returns a single segment for a non-nested format", () => {
@@ -32,10 +32,19 @@ describe("removeEscapedCharacters", () => {
 });
 
 describe("isIsoFormat", () => {
-  it("is true only for a week token outside literals", () => {
-    expect(isIsoFormat("GGGG-[W]WW")).toBe(false);
-    expect(isIsoFormat("gggg-[W]ww")).toBe(true);
-    expect(isIsoFormat("YYYY-[week]MM")).toBe(false);
+  it("is true only for an ISO week token outside literals", () => {
+    expect(isIsoFormat("GGGG-[W]WW")).toBe(true);
+    expect(isIsoFormat("YYYY-MM-DD E")).toBe(true);
+    expect(isIsoFormat("gggg-[W]ww")).toBe(false);
+    expect(isIsoFormat("YYYY-[Week]MM")).toBe(false);
+  });
+});
+
+describe("weekTokens", () => {
+  it("numbers weeks as the format does, and the locale's way when it has no number", () => {
+    expect(weekTokens("GGGG-[W]WW")).toEqual({ week: "WW", year: "GGGG" });
+    expect(weekTokens("gggg-[W]ww")).toEqual({ week: "ww", year: "gggg" });
+    expect(weekTokens("YYYY-MM-DD [W]")).toEqual({ week: "ww", year: "gggg" });
   });
 });
 

@@ -46,9 +46,17 @@ function getBasename(format: string): string {
   return splitFormatSegments(format).pop() ?? "";
 }
 
+// Whether the format uses ISO week tokens (GGGG, WW, E).
 export function isIsoFormat(format: string): boolean {
-  const cleanFormat = removeEscapedCharacters(format);
-  return /w{1,2}/.test(cleanFormat);
+  return /[GWE]/.test(removeEscapedCharacters(format));
+}
+
+// The tokens that show a week's number and year the way the note's name does.
+// A format without a week number gets the locale's.
+export function weekTokens(format: string): { week: "WW" | "ww"; year: "GGGG" | "gggg" } {
+  return removeEscapedCharacters(format).includes("W")
+    ? { week: "WW", year: "GGGG" }
+    : { week: "ww", year: "gggg" };
 }
 
 export function validateFormatComplexity(

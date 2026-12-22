@@ -1,5 +1,5 @@
 import { DEFAULT_FORMAT } from "./constants";
-import { isIsoFormat, splitFormatSegments } from "./formatRules";
+import { splitFormatSegments } from "./formatRules";
 import { DEFAULT_PERIODIC_CONFIG } from "./settings/defaults";
 import type {
   Granularity,
@@ -35,6 +35,5 @@ export function configFor(
     ...config,
     format,
     possibleFormats,
-    isIso: isIsoFormat(format),
   };
 }

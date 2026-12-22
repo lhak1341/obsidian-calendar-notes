@@ -1,6 +1,8 @@
 import type { Moment } from "moment";
 
 import { HUMANIZE_FORMAT } from "../../constants";
+import { weekTokens } from "../../formatRules";
+import { periodDate, periodKey } from "../../period";
 import type { Granularity, INoteIndex, INoteOps, IOpenOpts } from "../../types";
 
 type ConfirmOps = Pick<INoteOps, "openPeriodicNote"> & {
@@ -18,18 +20,29 @@ export type OpenWithConfirm = (
   opts?: IOpenOpts
 ) => Promise<boolean>;
 
+function labelFor(granularity: Granularity, date: Moment, weekFormat: string): string {
+  if (granularity !== "week") return date.format(HUMANIZE_FORMAT[granularity]);
+  const { week, year } = weekTokens(weekFormat);
+  return periodDate("week", date, weekFormat).format(`[W]${week} ${year}`);
+}
+
 // Opens the note for a period, asking first when it does not exist yet.
 // Resolves whether it opened: false when declined or not created. While
 // the question for a period is on screen, another click on it does nothing.
-export function createOpenWithConfirm(ask: AskToCreate): OpenWithConfirm {
+// getWeekFormat: the week note's format, so the question numbers a week as the
+// note's name will.
+export function createOpenWithConfirm(
+  ask: AskToCreate,
+  getWeekFormat: () => string
+): OpenWithConfirm {
   const asking = new Set<string>();
 
   return async function openWithConfirm(granularity, date, plugin, shouldConfirm, opts) {
     const exists = !!plugin.cache.getPeriodicNote(granularity, date);
     if (!exists && shouldConfirm) {
-      const key = `${granularity}:${date.clone().startOf(granularity).valueOf()}`;
+      const key = periodKey(granularity, date);
       if (asking.has(key)) return false;
-      const label = date.format(HUMANIZE_FORMAT[granularity]);
+      const label = labelFor(granularity, date, getWeekFormat());
       asking.add(key);
       let ok: boolean;
       try {

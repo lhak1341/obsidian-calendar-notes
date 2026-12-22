@@ -42,7 +42,7 @@ You can create a Daily Note either by clicking on the calendar icon in the left 
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Folder   | The folder that your weekly notes go into. It can be the same or different from your daily notes. By default they are placed in your vault root.                                                     |
 | Template | Configure a template for weekly notes. Weekly notes have slightly different template tags than daily notes. See here for the list of supported [weekly note template tags](#weekly-template-tags).          |
-| Format   | The date format for the weekly note filename. Defaults to `gggg-[W]ww`. If you use `DD` in the week format, this will refer to first day of the week (Sunday or Monday, depending on your settings). |
+| Format   | The date format for the weekly note filename. Defaults to `gggg-[W]ww`. If you use `DD` in the week format, this will refer to first day of the week (Sunday or Monday, depending on your settings), or to the Monday of that week if the format uses ISO week numbers (`GGGG`, `WW`). |
 
 ### Weekly Template Tags
 
@@ -82,7 +82,7 @@ Coming soon! I just have to figure out a good place to show it in the UI.
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Folder   | The folder that your monthly notes go into. It can be the same or different from your daily notes. By default they are placed in your vault root.                                                  |
 | Template | Configure a template for monthly notes. Monthly notes have slightly different template tags than daily notes. See here for the list of supported [monthly note template tags](#monthly-template-tags).     |
-| Format   | The date format for the monthly note filename. Defaults to `YYYY-MM`. If you use `DD` in the week format, this will refer to first day of the week (Sunday or Monday, depending on your settings). |
+| Format   | The date format for the monthly note filename. Defaults to `YYYY-MM`. If you use `DD` in the month format, this will refer to the first day of the month. |
 
 ### Monthly Template Tags
 
@@ -103,6 +103,8 @@ If you want new daily notes to show up in the folder `Journal/2021/` for example
 ### Why the weekly note title is wrong with the week number?
 
 Depending on your locale and operating system you are using, you may have been adopting either ISO week (first week of the year is started on the first Thursday) or Week of Year (first week of the year is started on the first day). Obsidian Periodic Notes uses Week of Year by default (ww), but you can change to ISO week by using (WW) instead. For more details, please refer to [MomentJS documentation](https://momentjs.com/docs/#/displaying/format/).
+
+A weekly note always covers one row of the calendar. If your weeks start on Sunday and your format uses ISO weeks (`GGGG-[W]WW`), the row is named after the ISO week of its Monday. Earlier versions could name it after the week before: a note created by clicking a row, or by a command on a Sunday, got the previous week's number and shows up one row too high. Those notes are not renamed for you, so rename them by hand if you have any.
 
 ---
 

@@ -6,11 +6,3 @@ export interface CalendarDot {
 }
 
 export type GetDots = (date: Moment, note: TFile | null) => Promise<CalendarDot[]>;
-
-export function dayUID(date: Moment): string {
-  return date.format("YYYY-MM-DD");
-}
-
-export function weekUID(date: Moment): string {
-  return date.format("GGGG-[W]WW");
-}

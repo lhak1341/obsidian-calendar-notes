@@ -1,7 +1,8 @@
 import type { Moment } from "moment";
 import type { NLDResult } from "obsidian";
 
-import { isIsoFormat } from "./formatRules";
+import { weekTokens } from "./formatRules";
+import { periodDate } from "./period";
 import type { Granularity, MatchType } from "./types";
 import { getRelativeDate } from "./utils";
 
@@ -107,8 +108,8 @@ function getPeriodicNotesFromQuery(
 
   let label = "";
   if (granularity === "week") {
-    const weekNumber = isIsoFormat(weekFormat) ? "WW" : "ww";
-    label = date.format(`GGGG [Week] ${weekNumber}`);
+    const { week, year } = weekTokens(weekFormat);
+    label = periodDate("week", date, weekFormat).format(`${year} [Week] ${week}`);
   } else if (granularity === "day") {
     label = `${getRelativeDate(granularity, date)}, ${date.format("MMMM DD")}`;
   } else {

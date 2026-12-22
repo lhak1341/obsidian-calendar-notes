@@ -5,6 +5,7 @@ import { configFor } from "src/calendarSet";
 import { DEFAULT_FORMAT } from "src/constants";
 import { generateDateSuggestions, type DateNavigationItem } from "src/dateSuggestions";
 import { activeGranularities, iconId } from "src/granularity";
+import { periodDate } from "src/period";
 import { isMetaPressed, join } from "src/utils";
 
 import type { IHasNoteIndex, INoteOps } from "../types";
@@ -84,7 +85,7 @@ export class NLDNavigator extends SuggestModal<DateNavigationItem> {
       }
       el.createDiv({
         cls: "suggestion-note",
-        text: join(folder, value.date.format(format)),
+        text: join(folder, periodDate(value.granularity, value.date, format).format(format)),
       });
       return;
     }
