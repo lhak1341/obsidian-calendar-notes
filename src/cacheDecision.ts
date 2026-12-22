@@ -1,5 +1,3 @@
-import type { Moment } from "moment";
-
 import { configFor } from "./calendarSet";
 import { DEFAULT_FORMAT } from "./constants";
 import { isInFolder } from "./folderRule";
@@ -18,10 +16,6 @@ export interface MatchInput {
   frontmatter: Partial<Record<Granularity, string | number>>;
 }
 
-function getCanonicalDateString(date: Moment): string {
-  return date.toISOString();
-}
-
 function matchByFilename(
   input: MatchInput,
   settings: ISettings,
@@ -38,8 +32,7 @@ function matchByFilename(
     filePath: input.path,
     date,
     granularity,
-    canonicalDateStr: getCanonicalDateString(date),
-    matchData: { exact: true, matchType: "filename" },
+    match: "filename",
   };
 }
 
@@ -62,8 +55,7 @@ function matchByFrontmatter(
       filePath: input.path,
       date,
       granularity,
-      canonicalDateStr: getCanonicalDateString(date),
-      matchData: { exact: true, matchType: "frontmatter" },
+      match: "frontmatter",
     };
   }
   return null;
@@ -86,8 +78,7 @@ function matchByLooseGuess(
     filePath: input.path,
     date: nonStrictDate.date,
     granularity: nonStrictDate.granularity,
-    canonicalDateStr: getCanonicalDateString(nonStrictDate.date),
-    matchData: { exact: false, matchType: "filename" },
+    match: "loose guess",
   };
 }
 
@@ -134,9 +125,7 @@ export type ResolveReason = "create" | "rename" | "metadata";
 export function shouldSeedEmptyNote(
   reason: ResolveReason,
   file: { stat: { size: number } },
-  match: PeriodicNoteCachedMetadata
+  note: PeriodicNoteCachedMetadata
 ): boolean {
-  const isStrictFilenameMatch =
-    match.matchData.matchType === "filename" && match.matchData.exact;
-  return reason === "create" && file.stat.size === 0 && isStrictFilenameMatch;
+  return reason === "create" && file.stat.size === 0 && note.match === "filename";
 }

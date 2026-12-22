@@ -67,9 +67,7 @@ export class NLDNavigator extends SuggestModal<DateNavigationItem> {
   }
 
   renderSuggestion(value: DateNavigationItem, el: HTMLElement) {
-    const numRelatedNotes = this.plugin.cache
-      .getPeriodicNotes(value.granularity, value.date)
-      .filter((e) => e.matchData.exact === false).length;
+    const numRelatedNotes = this.plugin.cache.relatedNotes(value.granularity, value.date).length;
 
     const periodicNote = this.plugin.cache.getPeriodicNote(value.granularity, value.date);
 
@@ -160,24 +158,22 @@ class RelatedFilesSwitcher extends SuggestModal<DateNavigationItem> {
     });
   }
 
-  private getDatePrefixedNotes(
+  private getRelatedNotes(
     item: DateNavigationItem,
     query: string
   ): DateNavigationItem[] {
     return this.plugin.cache
-      .getPeriodicNotes(item.granularity, item.date, this.includeFinerGranularities)
-      .filter((e) => e.matchData.exact === false)
+      .relatedNotes(item.granularity, item.date, { finer: this.includeFinerGranularities })
       .filter((e) => e.filePath.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
       .map((e) => ({
         label: e.filePath,
         date: e.date,
         granularity: e.granularity,
-        matchData: e.matchData,
       }));
   }
 
   getSuggestions(query: string): DateNavigationItem[] {
-    return this.getDatePrefixedNotes(this.selectedItem, query);
+    return this.getRelatedNotes(this.selectedItem, query);
   }
 
   renderSuggestion(value: DateNavigationItem, el: HTMLElement) {

@@ -1,7 +1,7 @@
 import { type Command, App, TFile, Notice } from "obsidian";
 
 import { displayConfigs } from "./granularity";
-import type { Granularity, IHasNoteIndex, INoteOps } from "./types";
+import type { Granularity, IHasNoteIndex, INoteOps, PeriodicNoteCachedMetadata } from "./types";
 
 type CommandPlugin = INoteOps & IHasNoteIndex;
 
@@ -25,14 +25,10 @@ export function commandIds(granularity: Granularity): string[] {
 async function jumpToAdjacentNote(
   app: App,
   plugin: CommandPlugin,
+  note: PeriodicNoteCachedMetadata,
   direction: "forwards" | "backwards"
 ): Promise<void> {
-  const activeFile = app.workspace.getActiveFile();
-  if (!activeFile) return;
-  const activeFileMeta = plugin.cache.find(activeFile.path);
-  if (!activeFileMeta?.matchData.exact) return;
-
-  const adjacentNoteMeta = plugin.cache.findAdjacent(activeFile.path, direction);
+  const adjacentNoteMeta = plugin.cache.findAdjacent(note, direction);
 
   if (adjacentNoteMeta) {
     const file = app.vault.getAbstractFileByPath(adjacentNoteMeta.filePath);
@@ -44,45 +40,34 @@ async function jumpToAdjacentNote(
     const qualifier = direction === "forwards" ? "after" : "before";
     new Notice(
       `There's no ${
-        displayConfigs[activeFileMeta.granularity].periodicity
+        displayConfigs[note.granularity].periodicity
       } note ${qualifier} this`
     );
   }
 }
 
-async function openAdjacentNote(
-  app: App,
+function openAdjacentNote(
   plugin: CommandPlugin,
+  note: PeriodicNoteCachedMetadata,
   direction: "forwards" | "backwards"
-): Promise<void> {
-  const activeFile = app.workspace.getActiveFile();
-  if (!activeFile) return;
-  const activeFileMeta = plugin.cache.find(activeFile.path);
-  if (!activeFileMeta) return;
-
+): void {
   const offset = direction === "forwards" ? 1 : -1;
-  const adjacentDate = activeFileMeta.date
-    .clone()
-    .add(offset, activeFileMeta.granularity);
-
-  plugin.openPeriodicNote(activeFileMeta.granularity, adjacentDate);
+  void plugin.openPeriodicNote(note.granularity, note.date.clone().add(offset, note.granularity));
 }
 
-// A command that is available only while the active file is a periodic note of
-// this granularity.
-function whenActiveIsPeriodic(
+// A command that is available only while the active file is a note of this
+// granularity, a loose guess included, and runs on that note.
+function onActiveNote(
   app: App,
   plugin: CommandPlugin,
   granularity: Granularity,
-  run: () => void
+  run: (note: PeriodicNoteCachedMetadata) => void
 ) {
   return (checking: boolean) => {
-    const activeFile = app.workspace.getActiveFile();
-    if (checking) {
-      if (!activeFile) return false;
-      return plugin.cache.isPeriodic(activeFile.path, granularity);
-    }
-    run();
+    const note = plugin.cache.find(app.workspace.getActiveFile()?.path);
+    if (note?.granularity !== granularity) return false;
+    if (!checking) run(note);
+    return true;
   };
 }
 
@@ -103,29 +88,29 @@ export function getCommands(
     {
       id: ids.next,
       name: `Jump forwards to closest ${config.periodicity} note`,
-      checkCallback: whenActiveIsPeriodic(app, plugin, granularity, () =>
-        jumpToAdjacentNote(app, plugin, "forwards")
+      checkCallback: onActiveNote(app, plugin, granularity, (note) =>
+        jumpToAdjacentNote(app, plugin, note, "forwards")
       ),
     },
     {
       id: ids.prev,
       name: `Jump backwards to closest ${config.periodicity} note`,
-      checkCallback: whenActiveIsPeriodic(app, plugin, granularity, () =>
-        jumpToAdjacentNote(app, plugin, "backwards")
+      checkCallback: onActiveNote(app, plugin, granularity, (note) =>
+        jumpToAdjacentNote(app, plugin, note, "backwards")
       ),
     },
     {
       id: ids.openNext,
       name: `Open next ${config.periodicity} note`,
-      checkCallback: whenActiveIsPeriodic(app, plugin, granularity, () =>
-        openAdjacentNote(app, plugin, "forwards")
+      checkCallback: onActiveNote(app, plugin, granularity, (note) =>
+        openAdjacentNote(plugin, note, "forwards")
       ),
     },
     {
       id: ids.openPrev,
       name: `Open previous ${config.periodicity} note`,
-      checkCallback: whenActiveIsPeriodic(app, plugin, granularity, () =>
-        openAdjacentNote(app, plugin, "backwards")
+      checkCallback: onActiveNote(app, plugin, granularity, (note) =>
+        openAdjacentNote(plugin, note, "backwards")
       ),
     },
   ];

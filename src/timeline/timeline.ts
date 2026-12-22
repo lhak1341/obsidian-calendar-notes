@@ -29,11 +29,11 @@ export interface TimelineContent {
 }
 
 function contentFor(note: PeriodicNoteCachedMetadata, today: Moment): TimelineContent {
-  const { granularity, date, matchData } = note;
+  const { granularity, date, match } = note;
   const firstDay = date.clone().startOf("week");
   return {
     label: getRelativeDate(granularity, date),
-    looseGuess: !matchData.exact,
+    looseGuess: match === "loose guess",
     week: Array.from({ length: 7 }, (_, i) => {
       const day = firstDay.clone().add(i, "days");
       return {

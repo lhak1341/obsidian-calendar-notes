@@ -26,7 +26,7 @@ describe("decide", () => {
     );
 
     expect(match?.granularity).toBe("day");
-    expect(match?.matchData).toEqual({ exact: true, matchType: "filename" });
+    expect(match?.match).toBe("filename");
     expect(match?.date.isSame(moment("2024-01-15", "YYYY-MM-DD"), "day")).toBe(true);
   });
 
@@ -44,7 +44,7 @@ describe("decide", () => {
     );
 
     expect(match?.granularity).toBe("week");
-    expect(match?.matchData).toEqual({ exact: true, matchType: "filename" });
+    expect(match?.match).toBe("filename");
   });
 
   it("falls back to a loose date guess when no format matches", () => {
@@ -59,7 +59,7 @@ describe("decide", () => {
     );
 
     expect(match?.granularity).toBe("day");
-    expect(match?.matchData).toEqual({ exact: false, matchType: "filename" });
+    expect(match?.match).toBe("loose guess");
   });
 
   it("returns null when neither a strict nor a loose match is found", () => {
@@ -89,7 +89,7 @@ describe("decide", () => {
       ["day"]
     );
 
-    expect(match?.matchData).toEqual({ exact: true, matchType: "frontmatter" });
+    expect(match?.match).toBe("frontmatter");
     expect(match?.date.format("YYYY-MM-DD")).toBe("2024-02-20");
   });
 
@@ -100,7 +100,7 @@ describe("decide", () => {
       ["day"]
     );
 
-    expect(match?.matchData).toEqual({ exact: true, matchType: "filename" });
+    expect(match?.match).toBe("filename");
   });
 
   it("reads frontmatter as ISO even when the filename format is different", () => {
@@ -128,7 +128,7 @@ describe("decide", () => {
     );
 
     expect(match?.granularity).toBe("week");
-    expect(match?.matchData.matchType).toBe("frontmatter");
+    expect(match?.match).toBe("frontmatter");
   });
 
   it("does not match a filename in a sibling folder that shares the prefix", () => {
@@ -136,8 +136,8 @@ describe("decide", () => {
       day: { enabled: true, openAtStartup: false, format: "YYYY-MM-DD", folder: "Daily" },
     });
 
-    expect(decide(input({ path: "Daily2/2024-01-15.md", basename: "2024-01-15" }), settings, ["day"])?.matchData.exact).not.toBe(true);
-    expect(decide(input({ path: "Daily/2024-01-15.md", basename: "2024-01-15" }), settings, ["day"])?.matchData.exact).toBe(true);
+    expect(decide(input({ path: "Daily2/2024-01-15.md", basename: "2024-01-15" }), settings, ["day"])?.match).not.toBe("filename");
+    expect(decide(input({ path: "Daily/2024-01-15.md", basename: "2024-01-15" }), settings, ["day"])?.match).toBe("filename");
   });
 
   it("treats '/' and a trailing slash as valid folder spellings", () => {
@@ -148,8 +148,8 @@ describe("decide", () => {
       day: { enabled: true, openAtStartup: false, format: "YYYY-MM-DD", folder: "Daily/" },
     });
 
-    expect(decide(input({ path: "2024-01-15.md", basename: "2024-01-15" }), root, ["day"])?.matchData.exact).toBe(true);
-    expect(decide(input({ path: "Daily/2024-01-15.md", basename: "2024-01-15" }), slash, ["day"])?.matchData.exact).toBe(true);
+    expect(decide(input({ path: "2024-01-15.md", basename: "2024-01-15" }), root, ["day"])?.match).toBe("filename");
+    expect(decide(input({ path: "Daily/2024-01-15.md", basename: "2024-01-15" }), slash, ["day"])?.match).toBe("filename");
   });
 
   it("ignores frontmatter in a sibling folder that shares the prefix", () => {
@@ -188,7 +188,7 @@ describe("decide", () => {
       ["year"]
     );
 
-    expect(match?.matchData).toEqual({ exact: true, matchType: "frontmatter" });
+    expect(match?.match).toBe("frontmatter");
     expect(match?.date.year()).toBe(2026);
   });
 
@@ -207,8 +207,8 @@ describe("decide", () => {
     const first = run();
     const second = run();
 
-    expect(second?.canonicalDateStr).toBe(first?.canonicalDateStr);
-    expect(second?.matchData).toEqual(first?.matchData);
+    expect(second?.date.valueOf()).toBe(first?.date.valueOf());
+    expect(second?.match).toBe(first?.match);
   });
 });
 
@@ -217,8 +217,7 @@ describe("shouldSeedEmptyNote", () => {
     filePath: "2024-01-15.md",
     date: moment("2024-01-15", "YYYY-MM-DD"),
     granularity: "day",
-    canonicalDateStr: moment("2024-01-15", "YYYY-MM-DD").toISOString(),
-    matchData: { exact: true, matchType: "filename" },
+    match: "filename",
   };
 
   it("seeds an empty file freshly created with a strict filename match", () => {
@@ -233,10 +232,10 @@ describe("shouldSeedEmptyNote", () => {
     expect(shouldSeedEmptyNote("create", { stat: { size: 42 } }, strictMatch)).toBe(false);
   });
 
-  it("does not seed a loose (non-exact) filename match", () => {
+  it("does not seed a loose guess", () => {
     const looseMatch: PeriodicNoteCachedMetadata = {
       ...strictMatch,
-      matchData: { exact: false, matchType: "filename" },
+      match: "loose guess",
     };
     expect(shouldSeedEmptyNote("create", { stat: { size: 0 } }, looseMatch)).toBe(false);
   });
@@ -244,7 +243,7 @@ describe("shouldSeedEmptyNote", () => {
   it("does not seed a frontmatter match", () => {
     const frontmatterMatch: PeriodicNoteCachedMetadata = {
       ...strictMatch,
-      matchData: { exact: true, matchType: "frontmatter" },
+      match: "frontmatter",
     };
     expect(shouldSeedEmptyNote("create", { stat: { size: 0 } }, frontmatterMatch)).toBe(false);
   });

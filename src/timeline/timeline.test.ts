@@ -4,17 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_SETTINGS } from "src/settings/defaults";
 import { today } from "src/today";
-import type { Granularity, PeriodicNoteCachedMetadata } from "src/types";
+import type { Granularity, MatchKind, PeriodicNoteCachedMetadata } from "src/types";
 
 import { createTimeline, type TimelineContent } from "./timeline";
 
-function note(granularity: Granularity, date: string, exact = true): PeriodicNoteCachedMetadata {
+function note(granularity: Granularity, date: string, match: MatchKind = "filename"): PeriodicNoteCachedMetadata {
   return {
     filePath: `${date}.md`,
     date: moment(date),
     granularity,
-    canonicalDateStr: date,
-    matchData: { matchType: exact ? "filename" : "date-prefixed", exact },
+    match,
   };
 }
 
@@ -81,7 +80,7 @@ describe("createTimeline", () => {
   });
 
   it("flags a loose guess only", () => {
-    const { pane, view, open, change } = setup(note("day", "2026-10-13", false));
+    const { pane, view, open, change } = setup(note("day", "2026-10-13", "loose guess"));
     open();
     expect(view.content?.looseGuess).toBe(true);
     pane.note = note("day", "2026-10-13");

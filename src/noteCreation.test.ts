@@ -382,7 +382,7 @@ describe("rollover", () => {
         frontmatter: {},
       }))
     );
-    expect(index.find("2026-07-04 Meeting.md")?.matchData.exact).toBe(false);
+    expect(index.find("2026-07-04 Meeting.md")?.match).toBe("loose guess");
 
     const sources: Record<string, string> = {
       "2026-07-01.md": "# Plan\n- [ ] Real task",

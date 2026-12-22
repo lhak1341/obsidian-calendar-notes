@@ -3,17 +3,13 @@ import type { NLDResult } from "obsidian";
 
 import { weekTokens } from "./formatRules";
 import { periodDate } from "./period";
-import type { Granularity, MatchType } from "./types";
+import type { Granularity } from "./types";
 import { getRelativeDate } from "./utils";
 
 export interface DateNavigationItem {
   granularity: Granularity;
   date: Moment;
   label: string;
-  matchData?: {
-    exact: boolean;
-    matchType: MatchType;
-  };
 }
 
 function getDateSuggestions(

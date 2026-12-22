@@ -43,9 +43,10 @@ export class PeriodicNoteIndex {
   // The fingerprint of the last rebuild, null before the first one.
   private builtFrom: string | null = null;
   private byPath = new Map<string, PeriodicNoteCachedMetadata>();
-  // Paths of exact matches per period. Keeps pathForPeriod O(1): the calendar
-  // grid calls it once per cell per paint.
-  private exactByPeriod = new Map<string, string[]>();
+  // Paths, per period, of the notes that could be the period's note: no loose
+  // guesses. Keeps pathForPeriod O(1): the calendar grid calls it once per cell
+  // per paint.
+  private candidatesByPeriod = new Map<string, string[]>();
 
   constructor(private readonly getSettings: () => ISettings) {}
 
@@ -54,7 +55,7 @@ export class PeriodicNoteIndex {
     const settings = this.getSettings();
     const active = activeGranularities(settings);
     this.byPath.clear();
-    this.exactByPeriod.clear();
+    this.candidatesByPeriod.clear();
     for (const file of files) {
       const match = decide(file, settings, active);
       if (match) this.set(match);
@@ -86,20 +87,19 @@ export class PeriodicNoteIndex {
     if (
       prev &&
       prev.granularity === entry.granularity &&
-      prev.canonicalDateStr === entry.canonicalDateStr &&
-      prev.matchData.matchType === entry.matchData.matchType &&
-      prev.matchData.exact === entry.matchData.exact
+      prev.date.valueOf() === entry.date.valueOf() &&
+      prev.match === entry.match
     ) {
       return false;
     }
     if (prev) this.remove(entry.filePath);
 
     this.byPath.set(entry.filePath, entry);
-    if (entry.matchData.exact) {
+    if (entry.match !== "loose guess") {
       const key = periodKey(entry.granularity, entry.date);
-      const paths = this.exactByPeriod.get(key);
+      const paths = this.candidatesByPeriod.get(key);
       if (paths) paths.push(entry.filePath);
-      else this.exactByPeriod.set(key, [entry.filePath]);
+      else this.candidatesByPeriod.set(key, [entry.filePath]);
     }
     return true;
   }
@@ -109,12 +109,12 @@ export class PeriodicNoteIndex {
     const prev = this.byPath.get(path);
     if (!prev) return false;
     this.byPath.delete(path);
-    if (!prev.matchData.exact) return true;
+    if (prev.match === "loose guess") return true;
 
     const key = periodKey(prev.granularity, prev.date);
-    const paths = this.exactByPeriod.get(key)?.filter((p) => p !== path);
-    if (paths?.length) this.exactByPeriod.set(key, paths);
-    else this.exactByPeriod.delete(key);
+    const paths = this.candidatesByPeriod.get(key)?.filter((p) => p !== path);
+    if (paths?.length) this.candidatesByPeriod.set(key, paths);
+    else this.candidatesByPeriod.delete(key);
     return true;
   }
 
@@ -135,15 +135,9 @@ export class PeriodicNoteIndex {
     return this.byPath.get(path) ?? null;
   }
 
-  isPeriodic(path: string, granularity?: Granularity): boolean {
-    const entry = this.byPath.get(path);
-    if (!entry) return false;
-    return !granularity || granularity === entry.granularity;
-  }
-
   // Path of this period's note, or null.
   pathForPeriod(granularity: Granularity, date: Moment): string | null {
-    const paths = this.exactByPeriod.get(periodKey(granularity, date));
+    const paths = this.candidatesByPeriod.get(periodKey(granularity, date));
     return paths ? this.periodNote(paths).filePath : null;
   }
 
@@ -163,23 +157,26 @@ export class PeriodicNoteIndex {
 
   // One note per period of this granularity.
   private periodNotes(granularity: Granularity): PeriodicNoteCachedMetadata[] {
-    return [...this.exactByPeriod.values()]
+    return [...this.candidatesByPeriod.values()]
       .filter((paths) => this.byPath.get(paths[0])?.granularity === granularity)
       .map((paths) => this.periodNote(paths));
   }
 
-  // Every note for this period, loose guesses included, in path order.
-  getPeriodicNotes(
+  // Every note for this period except the period's note, in path order: loose
+  // guesses and duplicates. `finer` adds the notes of shorter periods inside it.
+  relatedNotes(
     granularity: Granularity,
     date: Moment,
-    includeFinerGranularities = false
+    { finer = false }: { finer?: boolean } = {}
   ): PeriodicNoteCachedMetadata[] {
     const key = periodKey(granularity, date);
+    const ownPath = this.pathForPeriod(granularity, date);
     const matches: PeriodicNoteCachedMetadata[] = [];
     for (const entry of this.byPath.values()) {
       if (
         (granularity === entry.granularity ||
-          (includeFinerGranularities && compareGranularity(entry.granularity, granularity) <= 0)) &&
+          (finer && compareGranularity(entry.granularity, granularity) < 0)) &&
+        entry.filePath !== ownPath &&
         periodKey(granularity, entry.date) === key
       ) {
         matches.push(entry);
@@ -188,17 +185,12 @@ export class PeriodicNoteIndex {
     return matches.sort((a, b) => (a.filePath < b.filePath ? -1 : 1));
   }
 
-  // The note of the nearest other period that has one. Exact matches only, for
-  // the active note and its neighbours: a loose filename guess is not a periodic
-  // note you can step from or to.
+  // The note of the nearest other period that has one. Any note can be stepped
+  // from, but only a period's note is stepped to. Null: there is none that way.
   findAdjacent(
-    path: string,
+    { granularity, date }: Pick<PeriodicNoteCachedMetadata, "granularity" | "date">,
     direction: "forwards" | "backwards"
   ): PeriodicNoteCachedMetadata | null {
-    const current = this.byPath.get(path);
-    if (!current?.matchData.exact) return null;
-
-    const { granularity, date } = current;
     const key = periodKey(granularity, date);
     const sign = direction === "forwards" ? 1 : -1;
     let nearest: PeriodicNoteCachedMetadata | null = null;

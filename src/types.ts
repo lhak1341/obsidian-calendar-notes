@@ -58,19 +58,14 @@ export interface ISettings {
 
 // --- Cache data types ---
 
-export type MatchType = "filename" | "frontmatter" | "date-prefixed";
-
-export interface PeriodicNoteMatchMatchData {
-  matchType: MatchType;
-  exact: boolean;
-}
+// How a note was recognized. A loose guess is never the period's note.
+export type MatchKind = "frontmatter" | "filename" | "loose guess";
 
 export interface PeriodicNoteCachedMetadata {
   filePath: string;
   date: Moment;
   granularity: Granularity;
-  canonicalDateStr: string;
-  matchData: PeriodicNoteMatchMatchData;
+  match: MatchKind;
 }
 
 // --- Options types ---
@@ -95,14 +90,13 @@ export interface INoteIndex {
   find(filePath: string | undefined): PeriodicNoteCachedMetadata | null;
   getPeriodicNote(granularity: Granularity, date: Moment): TFile | null;
   findAdjacent(
-    filePath: string,
+    note: Pick<PeriodicNoteCachedMetadata, "granularity" | "date">,
     direction: "forwards" | "backwards"
   ): PeriodicNoteCachedMetadata | null;
-  isPeriodic(filePath: string, granularity?: Granularity): boolean;
-  getPeriodicNotes(
+  relatedNotes(
     granularity: Granularity,
     date: Moment,
-    includeFinerGranularities?: boolean
+    opts?: { finer?: boolean }
   ): PeriodicNoteCachedMetadata[];
 }
 

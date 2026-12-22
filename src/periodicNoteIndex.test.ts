@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { MatchInput } from "./cacheDecision";
 import { PeriodicNoteIndex } from "./periodicNoteIndex";
 import { DEFAULT_PERIODIC_CONFIG, DEFAULT_SETTINGS } from "./settings/defaults";
-import type { ISettings, PeriodicConfig } from "./types";
+import type { ISettings, PeriodicConfig, PeriodicNoteCachedMetadata } from "./types";
 
 const SUNDAY = { dow: 0, doy: 6 };
 const MONDAY = { dow: 1, doy: 4 };
@@ -46,6 +46,12 @@ function indexOf(paths: string[], settings = settingsWith()): PeriodicNoteIndex 
   return index;
 }
 
+function found(index: PeriodicNoteIndex, path: string): PeriodicNoteCachedMetadata {
+  const entry = index.find(path);
+  if (!entry) throw new Error(`not indexed: ${path}`);
+  return entry;
+}
+
 describe("the period's note", () => {
   it("is the exact match, for any time in the period", () => {
     const index = indexOf(["2024-01-15.md"]);
@@ -58,7 +64,7 @@ describe("the period's note", () => {
     const index = indexOf(["2024-01-15 Meeting.md"]);
 
     expect(index.pathForPeriod("day", moment("2024-01-15"))).toBeNull();
-    expect(index.isPeriodic("2024-01-15 Meeting.md")).toBe(true);
+    expect(index.find("2024-01-15 Meeting.md")?.match).toBe("loose guess");
   });
 
   it("is, among duplicates, the one at the path the plugin would create", () => {
@@ -103,7 +109,7 @@ describe("what belongs", () => {
       if (how === "rebuild") index.rebuild(files);
       else for (const file of files) index.update(file, how);
 
-      expect(index.getPeriodicNotes("day", moment("2026-03-04")).map((m) => m.filePath)).toEqual([
+      expect(index.relatedNotes("day", moment("2026-03-04")).map((m) => m.filePath)).toEqual([
         "Daily/2026-03-04 a.md",
       ]);
     }
@@ -148,9 +154,9 @@ describe("history", () => {
       size: index.size(),
       day3: index.pathForPeriod("day", moment("2026-03-03")),
       day6: index.pathForPeriod("day", moment("2026-03-06")),
-      related: index.getPeriodicNotes("day", moment("2026-03-04")).map((m) => m.filePath),
+      related: index.relatedNotes("day", moment("2026-03-04")).map((m) => m.filePath),
       before: index.findNearestBefore("day", moment("2026-03-04"))?.filePath,
-      after: index.findAdjacent("Daily/2026-03-04.md", "forwards")?.filePath,
+      after: index.findAdjacent(found(index, "Daily/2026-03-04.md"), "forwards")?.filePath,
     });
 
     const viaEvents = (order: string[], reason: "create" | "rename") => {
@@ -162,7 +168,7 @@ describe("history", () => {
       size: 7,
       day3: "Daily/2026-03-03.md",
       day6: "Daily/x/2026-03-06.md",
-      related: ["Daily/2026-03-04 notes.md", "Daily/2026-03-04.md", "Daily/Archive/2026-03-04.md"],
+      related: ["Daily/2026-03-04 notes.md", "Daily/Archive/2026-03-04.md"],
       before: "Daily/2026-03-03.md",
       after: "Daily/x/2026-03-06.md",
     };
@@ -313,18 +319,17 @@ describe("neighbours", () => {
       settingsWith({ week: on() })
     );
 
-    expect(index.findAdjacent("2024-01-12.md", "forwards")?.filePath).toBe("2024-01-20.md");
-    expect(index.findAdjacent("2024-01-12.md", "backwards")?.filePath).toBe("2024-01-10.md");
-    expect(index.findAdjacent("2024-01-10.md", "backwards")).toBeNull();
-    expect(index.findAdjacent("missing.md", "forwards")).toBeNull();
+    expect(index.findAdjacent(found(index, "2024-01-12.md"), "forwards")?.filePath).toBe("2024-01-20.md");
+    expect(index.findAdjacent(found(index, "2024-01-12.md"), "backwards")?.filePath).toBe("2024-01-10.md");
+    expect(index.findAdjacent(found(index, "2024-01-10.md"), "backwards")).toBeNull();
   });
 
   it("findAdjacent steps between periods, from a duplicate and never to one", () => {
     const index = indexOf(["2024-01-10.md", "a/2024-01-10.md", "a/2024-01-12.md", "2024-01-12.md"]);
 
-    expect(index.findAdjacent("a/2024-01-10.md", "forwards")?.filePath).toBe("2024-01-12.md");
-    expect(index.findAdjacent("a/2024-01-12.md", "backwards")?.filePath).toBe("2024-01-10.md");
-    expect(index.findAdjacent("2024-01-12.md", "forwards")).toBeNull();
+    expect(index.findAdjacent(found(index, "a/2024-01-10.md"), "forwards")?.filePath).toBe("2024-01-12.md");
+    expect(index.findAdjacent(found(index, "a/2024-01-12.md"), "backwards")?.filePath).toBe("2024-01-10.md");
+    expect(index.findAdjacent(found(index, "2024-01-12.md"), "forwards")).toBeNull();
   });
 
   it("rolls over from the same duplicate the calendar opens", () => {
@@ -335,22 +340,41 @@ describe("neighbours", () => {
     expect(index.findNearestBefore("day", moment("2024-01-11"))?.filePath).toBe(opened);
   });
 
-  it("ignores loose matches, while getPeriodicNotes keeps them", () => {
+  it("never steps to, or rolls over from, a loose guess", () => {
     const loose = "2024-01-12 Meeting.md";
     const index = indexOf(["2024-01-10.md", loose, "2024-01-20.md"]);
 
     expect(index.findNearestBefore("day", moment("2024-01-15"))?.filePath).toBe("2024-01-10.md");
-    expect(index.findAdjacent("2024-01-10.md", "forwards")?.filePath).toBe("2024-01-20.md");
-    expect(index.findAdjacent(loose, "forwards")).toBeNull();
-    expect(index.getPeriodicNotes("day", moment("2024-01-12")).map((m) => m.filePath)).toEqual([loose]);
+    expect(index.findAdjacent(found(index, "2024-01-10.md"), "forwards")?.filePath).toBe("2024-01-20.md");
   });
 
-  it("getPeriodicNotes includes finer granularities only when asked", () => {
-    const index = indexOf(["2024-01-15.md", "2024-W03.md"], settingsWith({ week: on() }));
-    const paths = (finer?: boolean) =>
-      index.getPeriodicNotes("week", moment("2024-01-15"), finer).map((m) => m.filePath);
+  it("steps from a loose guess as from its period, skipping that period's own note", () => {
+    const loose = "2024-01-12 Meeting.md";
+    const index = indexOf(["2024-01-10.md", loose, "2024-01-12.md", "2024-01-20.md"]);
 
-    expect(paths()).toEqual(["2024-W03.md"]);
-    expect(paths(true)).toEqual(["2024-01-15.md", "2024-W03.md"]);
+    expect(index.findAdjacent(found(index, loose), "forwards")?.filePath).toBe("2024-01-20.md");
+    expect(index.findAdjacent(found(index, loose), "backwards")?.filePath).toBe("2024-01-10.md");
+  });
+});
+
+describe("related notes", () => {
+  const settings = settingsWith({ week: on(), month: on() });
+  const paths = (index: PeriodicNoteIndex, granularity: "day" | "week" | "month", finer?: boolean) =>
+    index.relatedNotes(granularity, moment("2024-01-15"), { finer }).map((m) => m.filePath);
+
+  it("are the loose guesses and duplicates, not the period's note", () => {
+    const index = indexOf(["2024-01-15.md", "b/2024-01-15.md", "2024-01-15 Meeting.md", "2024-01-16.md"]);
+
+    expect(paths(index, "day")).toEqual(["2024-01-15 Meeting.md", "b/2024-01-15.md"]);
+  });
+
+  it("add the notes of shorter periods inside it only when asked", () => {
+    const index = indexOf(
+      ["2024-01-15.md", "2024-01-16 Meeting.md", "2024-01-23.md", "2024-W03.md", "b/2024-W03.md", "2024-01.md"],
+      settings
+    );
+
+    expect(paths(index, "week")).toEqual(["b/2024-W03.md"]);
+    expect(paths(index, "week", true)).toEqual(["2024-01-15.md", "2024-01-16 Meeting.md", "b/2024-W03.md"]);
   });
 });

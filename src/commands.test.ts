@@ -17,16 +17,15 @@ function meta(granularity: Granularity, date: string): PeriodicNoteCachedMetadat
     filePath: "active.md",
     date: m,
     granularity,
-    canonicalDateStr: m.toISOString(),
-    matchData: { exact: true, matchType: "filename" },
+    match: "filename",
   };
 }
 
-function makePlugin(overrides: { isPeriodic?: boolean; found?: PeriodicNoteCachedMetadata | null } = {}) {
+function makePlugin(found: PeriodicNoteCachedMetadata | null = null) {
   return {
     cache: {
-      isPeriodic: vi.fn().mockReturnValue(overrides.isPeriodic ?? true),
-      find: vi.fn().mockReturnValue(overrides.found ?? null),
+      // Like the index: no path, no note.
+      find: vi.fn((path: string | undefined) => (path ? found : null)),
       findAdjacent: vi.fn().mockReturnValue(null),
     },
     openPeriodicNote: vi.fn().mockResolvedValue(undefined),
@@ -49,41 +48,47 @@ describe("gated commands", () => {
   const gatedIds = ["next-daily-note", "prev-daily-note", "open-next-daily-note", "open-prev-daily-note"];
 
   it.each(gatedIds)("%s is unavailable with no active file", (id) => {
-    const plugin = makePlugin();
+    const plugin = makePlugin(meta("day", "2024-03-15"));
     const command = byId(commandsFor(makeApp(null), plugin, "day"), id);
 
     expect(command.checkCallback?.(true)).toBe(false);
-    expect(plugin.cache.isPeriodic).not.toHaveBeenCalled();
   });
 
   it.each(gatedIds)("%s is unavailable when the active file is not a periodic note", (id) => {
-    const plugin = makePlugin({ isPeriodic: false });
+    const plugin = makePlugin(null);
     const command = byId(commandsFor(makeApp("x.md"), plugin, "day"), id);
 
     expect(command.checkCallback?.(true)).toBe(false);
   });
 
-  it.each(gatedIds)("%s is available for a periodic note, asking about its own granularity", (id) => {
-    const plugin = makePlugin({ isPeriodic: true });
+  it.each(gatedIds)("%s is available for a note of its own granularity, without running", (id) => {
+    const plugin = makePlugin(meta("day", "2024-03-15"));
     const command = byId(commandsFor(makeApp("2024-03-15.md"), plugin, "day"), id);
 
     expect(command.checkCallback?.(true)).toBe(true);
-    expect(plugin.cache.isPeriodic).toHaveBeenCalledWith("2024-03-15.md", "day");
+    expect(plugin.cache.find).toHaveBeenCalledWith("2024-03-15.md");
+    expect(plugin.cache.findAdjacent).not.toHaveBeenCalled();
+    expect(plugin.openPeriodicNote).not.toHaveBeenCalled();
   });
 
-  it("asks about the granularity the command belongs to", () => {
-    const plugin = makePlugin();
-    const command = byId(commandsFor(makeApp("w.md"), plugin, "week"), "next-weekly-note");
+  it.each(gatedIds)("%s is available for a loose guess", (id) => {
+    const plugin = makePlugin({ ...meta("day", "2024-03-15"), match: "loose guess" });
+    const command = byId(commandsFor(makeApp("2024-03-15 Meeting.md"), plugin, "day"), id);
 
-    command.checkCallback?.(true);
+    expect(command.checkCallback?.(true)).toBe(true);
+  });
 
-    expect(plugin.cache.isPeriodic).toHaveBeenCalledWith("w.md", "week");
+  it("is unavailable for a note of another granularity", () => {
+    const plugin = makePlugin(meta("day", "2024-03-15"));
+    const command = byId(commandsFor(makeApp("d.md"), plugin, "week"), "next-weekly-note");
+
+    expect(command.checkCallback?.(true)).toBe(false);
   });
 });
 
 describe("open next / previous", () => {
   it("opens the note one unit of its own granularity after the active one", () => {
-    const plugin = makePlugin({ found: meta("week", "2024-03-15") });
+    const plugin = makePlugin(meta("week", "2024-03-15"));
     const command = byId(commandsFor(makeApp("w.md"), plugin, "week"), "open-next-weekly-note");
 
     command.checkCallback?.(false);
@@ -94,7 +99,7 @@ describe("open next / previous", () => {
   });
 
   it("opens the note one unit before for previous", () => {
-    const plugin = makePlugin({ found: meta("month", "2024-03-15") });
+    const plugin = makePlugin(meta("month", "2024-03-15"));
     const command = byId(commandsFor(makeApp("m.md"), plugin, "month"), "open-prev-monthly-note");
 
     command.checkCallback?.(false);
@@ -106,7 +111,7 @@ describe("open next / previous", () => {
 
   it("does not mutate the cached date", () => {
     const found = meta("day", "2024-03-15");
-    const plugin = makePlugin({ found });
+    const plugin = makePlugin(found);
     const command = byId(commandsFor(makeApp("d.md"), plugin, "day"), "open-next-daily-note");
 
     command.checkCallback?.(false);
@@ -115,7 +120,7 @@ describe("open next / previous", () => {
   });
 
   it("does nothing when the active file is not in the index", () => {
-    const plugin = makePlugin({ found: null });
+    const plugin = makePlugin(null);
     const command = byId(commandsFor(makeApp("x.md"), plugin, "day"), "open-next-daily-note");
 
     command.checkCallback?.(false);
@@ -126,7 +131,7 @@ describe("open next / previous", () => {
 
 describe("jump to closest", () => {
   it("does nothing when the active file is not in the index", async () => {
-    const plugin = makePlugin({ found: null });
+    const plugin = makePlugin(null);
     const command = byId(commandsFor(makeApp("x.md"), plugin, "day"), "next-daily-note");
 
     command.checkCallback?.(false);
@@ -135,19 +140,23 @@ describe("jump to closest", () => {
     expect(plugin.cache.findAdjacent).not.toHaveBeenCalled();
   });
 
-  it("does nothing when the active file is only a loose match", async () => {
-    const loose = { ...meta("day", "2024-03-15"), matchData: { exact: false, matchType: "filename" as const } };
-    const plugin = makePlugin({ found: loose });
-    const command = byId(commandsFor(makeApp("Meeting 2024-03-15.md"), plugin, "day"), "next-daily-note");
+  it("jumps from a loose guess", async () => {
+    const loose = { ...meta("day", "2024-03-15"), match: "loose guess" as const };
+    const plugin = makePlugin(loose);
+    const app = {
+      workspace: { getActiveFile: () => ({ path: "l.md" }) },
+      vault: { getAbstractFileByPath: () => null },
+    } as unknown as App;
+    plugin.cache.findAdjacent.mockReturnValue(meta("day", "2024-03-18"));
 
-    command.checkCallback?.(false);
+    byId(commandsFor(app, plugin, "day"), "next-daily-note").checkCallback?.(false);
     await Promise.resolve();
 
-    expect(plugin.cache.findAdjacent).not.toHaveBeenCalled();
+    expect(plugin.cache.findAdjacent).toHaveBeenCalledWith(loose, "forwards");
   });
 
   it("looks up the adjacent note in the requested direction", async () => {
-    const plugin = makePlugin({ found: meta("day", "2024-03-15") });
+    const plugin = makePlugin(meta("day", "2024-03-15"));
     const app = {
       workspace: { getActiveFile: () => ({ path: "d.md" }) },
       vault: { getAbstractFileByPath: () => null },
@@ -158,7 +167,7 @@ describe("jump to closest", () => {
     command.checkCallback?.(false);
     await Promise.resolve();
 
-    expect(plugin.cache.findAdjacent).toHaveBeenCalledWith("d.md", "backwards");
+    expect(plugin.cache.findAdjacent).toHaveBeenCalledWith(meta("day", "2024-03-15"), "backwards");
   });
 });
 

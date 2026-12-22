@@ -130,16 +130,12 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
     return file instanceof TFile ? file : null;
   }
 
-  public getPeriodicNotes(
+  public relatedNotes(
     granularity: Granularity,
     targetDate: Moment,
-    includeFinerGranularities = false
+    opts?: { finer?: boolean }
   ): PeriodicNoteCachedMetadata[] {
-    return this.index.getPeriodicNotes(granularity, targetDate, includeFinerGranularities);
-  }
-
-  public isPeriodic(targetPath: string, granularity?: Granularity): boolean {
-    return this.index.isPeriodic(targetPath, granularity);
+    return this.index.relatedNotes(granularity, targetDate, opts);
   }
 
   public find(filePath: string | undefined): PeriodicNoteCachedMetadata | null {
@@ -147,10 +143,10 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
   }
 
   public findAdjacent(
-    filePath: string,
+    note: Pick<PeriodicNoteCachedMetadata, "granularity" | "date">,
     direction: "forwards" | "backwards"
   ): PeriodicNoteCachedMetadata | null {
-    return this.index.findAdjacent(filePath, direction);
+    return this.index.findAdjacent(note, direction);
   }
 
   public findNearestBefore(
