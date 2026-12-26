@@ -18,6 +18,13 @@ declare module "obsidian" {
       /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
       ctx?: any
     ): EventRef;
+    // For other plugins: which notes exist may have changed, or `api` came or went.
+    on(
+      name: "calendar-notes:changed",
+      callback: () => void,
+      /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+      ctx?: any
+    ): EventRef;
     on(
       name: "periodic-notes:empty-note-created",
       callback: (file: TFile, match: PeriodicNoteCachedMetadata) => void,

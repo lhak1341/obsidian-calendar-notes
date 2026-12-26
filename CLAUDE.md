@@ -61,7 +61,9 @@ Repo-specific gotchas below.
   this repo: `obsidian-linear-calendar` (`src/DailyNotes.ts`) reads `settings.daily` from
   `legacySettingsCompat.ts` and creates day notes itself, and `obsidian-lhak-task`
   (`src/obsidian/calendar-notes.ts`) calls `getOrCreatePeriodicNote`. Grep the sibling repos
-  before changing anything public on the plugin object.
+  before changing anything public on the plugin object. New uses go through `plugin.api`
+  (`src/api.ts`) and the `calendar-notes:changed` workspace event, which other plugins can
+  hear whatever the load order; a subscription on `api` would die with a reload.
 - When a view looks again is decided in one plain module, tested directly, never in a
   `.svelte` file: `src/calendar/calendarDots.ts` for dots (`CalendarPane` only forwards
   events, the grid only says which periods are on screen), `src/timeline/timeline.ts` for a

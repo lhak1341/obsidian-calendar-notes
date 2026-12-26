@@ -1,7 +1,8 @@
 import type { Moment } from "moment";
-import { addIcon, debounce, Plugin, type TFile } from "obsidian";
+import { addIcon, debounce, Notice, Plugin, type TFile } from "obsidian";
 import { get, writable } from "svelte/store";
 
+import { createApi, type CalendarNotesApi } from "./api";
 import { PeriodicNotesCache } from "./cache";
 import { HOVER_SOURCE_CALENDAR, VIEW_TYPE_CALENDAR } from "./calendar/constants";
 import { CalendarView } from "./calendar/view";
@@ -43,6 +44,9 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
   public settings!: SettingsStore;
   private ribbonEl: HTMLElement | null = null;
 
+  // For other plugins. Null until everything it uses is up, and again after unload.
+  public api: CalendarNotesApi | null = null;
+
   public cache!: PeriodicNotesCache;
   private noteCreation!: NoteCreation;
   private settingsTab!: PeriodicNotesSettingsTab;
@@ -56,6 +60,8 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
     this.refreshIndexSoon.cancel();
     this.settingsTab?.hide();
     super.unload();
+    this.api = null;
+    this.app.workspace.trigger("calendar-notes:changed");
   }
 
   async onload(): Promise<void> {
@@ -124,12 +130,31 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
       callback: () => this.activateCalendarView(),
     });
 
+    this.publishApi();
+
     this.app.workspace.onLayoutReady(() => {
       const startupNoteConfig = findStartupNoteConfig(this.settings);
       if (startupNoteConfig) {
         this.openPeriodicNote(startupNoteConfig.granularity, window.moment());
       }
     });
+  }
+
+  private publishApi(): void {
+    const { workspace } = this.app;
+    this.api = createApi({
+      dailyNotesEnabled: () => get(this.settings).day?.enabled ?? false,
+      findDailyNote: (date) => this.cache.getPeriodicNote("day", date),
+      getOrCreateDailyNote: (date) => this.getOrCreatePeriodicNote("day", date),
+      notify: (message) => {
+        new Notice(`Calendar Notes: ${message}`);
+      },
+    });
+    this.registerEvent(
+      workspace.on("periodic-notes:index-changed", () => workspace.trigger("calendar-notes:changed"))
+    );
+    // On a reload the index was already built above, before anyone could ask.
+    workspace.trigger("calendar-notes:changed");
   }
 
   private configureRibbonIcons() {
