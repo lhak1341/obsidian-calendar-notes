@@ -37,12 +37,12 @@ describe("extractUnfinishedBlocks", () => {
     expect(extractUnfinishedBlocks(content, "# Plan")).toEqual([]);
   });
 
-  it.each([" ", "/", "<", ">"])("takes a task marked [%s]", (marker) => {
+  it.each([" ", "/", ">"])("takes a task marked [%s]", (marker) => {
     const task = `- [${marker}] Task`;
     expect(extractUnfinishedBlocks(`# Plan\n${task}`, "# Plan")).toEqual([task]);
   });
 
-  it.each(["x", "X", "-", "!", "?"])("leaves a task marked [%s]", (marker) => {
+  it.each(["x", "X", "-", "<", "!", "?"])("leaves a task marked [%s]", (marker) => {
     expect(extractUnfinishedBlocks(`# Plan\n- [${marker}] Task`, "# Plan")).toEqual([]);
   });
 

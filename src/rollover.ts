@@ -16,9 +16,10 @@ function headingLevel(line: string): number | null {
   return match ? match[1].length : null;
 }
 
-// To do, in progress, scheduled and delegated. The same open states as
-// obsidian-lhak-task; anything else, such as cancelled `[-]`, stays where it is.
-const UNFINISHED_MARKERS = [" ", "/", "<", ">"];
+// To do, in progress and delegated: the open states of obsidian-lhak-task
+// (`OPEN_TASK_CHARS`). Anything else stays where it is, such as cancelled `[-]`
+// and `[<]`, which marks a timeline note and not a task.
+const UNFINISHED_MARKERS = [" ", "/", ">"];
 
 // How many quotes or callouts deep a line is.
 function quoteDepth(line: string): number {
