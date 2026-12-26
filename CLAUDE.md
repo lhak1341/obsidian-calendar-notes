@@ -21,7 +21,8 @@ Repo-specific gotchas below.
   rename and move the note, and name weeks `GGGG-[w]WW`, so `week.format` must stay ISO there.
   The test vault has no Templater, so a passing check there says nothing about them. Leave
   creating today's note in the real vault to the user: it blocks on the prompt and rollover
-  moves real tasks.
+  moves real tasks. Reloading the plugin creates it too if a kind has `openAtStartup` on, so
+  read the vault's `data.json` before a reload.
 - In a live check, change week start and locale through
   `p.settingsTab.setControlValue("vault:weekStart", "monday")`, the path the UI takes; to undo,
   set `"locale"` / `"system-default"`, then `app.vault.setConfig(key, undefined)` if the key
@@ -57,7 +58,7 @@ Repo-specific gotchas below.
   The Obsidian side of the ports is `src/obsidianNoteCreationPorts.ts` (forwards only).
 - `plugin.api` (`src/api.ts`) and the `calendar-notes:changed` workspace event are the only
   things other plugins may use, and a change to either breaks them with no error in this repo:
-  `obsidian-linear-calendar` (`src/DailyNotes.ts`) and `obsidian-lhak-task`
+  `obsidian-linear-calendar` (`src/DailyNotes.ts`, plugin id `lhak-linear-calendar`) and `obsidian-lhak-task`
   (`src/obsidian/calendar-notes.ts`) each keep their own copy of the types. The event is on the
   workspace because a subscription on `api` would die with a reload.
 - When a view looks again is decided in one plain module, tested directly, never in a
@@ -76,6 +77,9 @@ Repo-specific gotchas below.
   previous ISO week, so formatting its first day names the wrong week. Test week code on
   Sunday 2027-01-03 (locale W02, its row's ISO W01, its own ISO week 2026-W53); on most 2026
   dates the two numberings agree and hide the bug.
+- Keep Moment in the note index. Storing plain `YYYY-MM-DD` period starts was tried and dropped
+  (2026-12): every consumer turned them back into Moments, `isStale` had to stay because week
+  starts depend on the locale, and a Sunday week's first day names the wrong ISO week.
 - `PeriodicNoteIndex` decides when it is out of date (`isStale`). Any new setting that `decide`
   or `periodKey` depends on must go in its `fingerprintOf`, or changing it leaves the index
   stale. Settings store updates trigger the check themselves.

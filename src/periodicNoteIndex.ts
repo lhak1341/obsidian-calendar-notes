@@ -179,11 +179,6 @@ export class PeriodicNoteIndex {
   // regardless of gaps. Loose guesses are skipped: rollover rewrites the file
   // this returns.
   findNearestBefore(granularity: Granularity, date: Moment): PeriodicNoteCachedMetadata | null {
-    let nearest: PeriodicNoteCachedMetadata | null = null;
-    for (const note of this.periodNotes(granularity)) {
-      if (!note.date.isBefore(date, granularity)) continue;
-      if (!nearest || note.date.isAfter(nearest.date)) nearest = note;
-    }
-    return nearest;
+    return this.findAdjacent({ granularity, date }, "backwards");
   }
 }
