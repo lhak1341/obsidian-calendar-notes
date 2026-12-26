@@ -130,14 +130,6 @@ export class PeriodicNotesCache extends Component implements INoteIndex {
     return file instanceof TFile ? file : null;
   }
 
-  public relatedNotes(
-    granularity: Granularity,
-    targetDate: Moment,
-    opts?: { finer?: boolean }
-  ): PeriodicNoteCachedMetadata[] {
-    return this.index.relatedNotes(granularity, targetDate, opts);
-  }
-
   public find(filePath: string | undefined): PeriodicNoteCachedMetadata | null {
     return this.index.find(filePath);
   }

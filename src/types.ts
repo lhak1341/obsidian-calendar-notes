@@ -88,11 +88,6 @@ export interface INoteIndex {
     note: Pick<PeriodicNoteCachedMetadata, "granularity" | "date">,
     direction: "forwards" | "backwards"
   ): PeriodicNoteCachedMetadata | null;
-  relatedNotes(
-    granularity: Granularity,
-    date: Moment,
-    opts?: { finer?: boolean }
-  ): PeriodicNoteCachedMetadata[];
 }
 
 export interface IHasNoteIndex {

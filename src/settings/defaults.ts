@@ -30,3 +30,9 @@ export const DEFAULT_SETTINGS: ISettings = {
   rolloverUnfinishedTasks: false,
   rolloverHeading: "# Plan",
 };
+
+// The saved settings, with defaults for whatever they leave out. A copy: the
+// settings UI edits the loaded settings in place.
+export function settingsFromSaved(saved: Partial<ISettings> | null): ISettings {
+  return Object.assign(structuredClone(DEFAULT_SETTINGS), saved);
+}

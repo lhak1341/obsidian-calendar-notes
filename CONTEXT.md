@@ -8,12 +8,8 @@ with ISO week numbers names a week from the Monday inside it.
 
 **The period's note** — the one note that stands for a period when several match it: the note
 at the path the plugin itself would create, otherwise the first by path. The calendar, the
-commands and rollover all use this one. The others are related notes: you can step from one to
-the next or previous period, but nothing steps to them or takes tasks from them.
-
-**Related notes** — every note for a period except the period's note: loose guesses, and
-duplicates that match as well as it does. The date switcher counts and lists them; its
-expanded list adds the notes of shorter periods inside this one.
+commands and rollover all use this one. You can step from any of the others to the next or
+previous period, but nothing steps to them or takes tasks from them.
 
 **Belonging** — a note counts as a kind of periodic note only while that kind is enabled and
 the note is inside that kind's folder. The same rule holds for a frontmatter match, a strict
@@ -25,7 +21,7 @@ recognized by its name. In a format that is not readable (`MMMM`, `YYYY-[W]ww`),
 taken for another period; a date in their frontmatter settles it.
 
 **Loose guess** — a note whose filename only starts with a date (`2026-03-04 standup`). It is
-related to that period but is never the period's note. Stepping to the next or previous period
+a note of that period but never the period's note. Stepping to the next or previous period
 works from it as from any note of that period, and never lands on it.
 _Avoid_: loose match, date-prefixed note
 

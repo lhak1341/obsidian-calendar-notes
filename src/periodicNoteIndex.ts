@@ -12,10 +12,6 @@ import {
   type PeriodicNoteCachedMetadata,
 } from "./types";
 
-function compareGranularity(a: Granularity, b: Granularity) {
-  return granularities.indexOf(a) - granularities.indexOf(b);
-}
-
 // Everything the answers depend on besides the files themselves. A new input to
 // `decide` or `periodKey` belongs here too, or changing it leaves the index
 // stale. A string, because the settings UI edits the settings object in place.
@@ -160,29 +156,6 @@ export class PeriodicNoteIndex {
     return [...this.candidatesByPeriod.values()]
       .filter((paths) => this.byPath.get(paths[0])?.granularity === granularity)
       .map((paths) => this.periodNote(paths));
-  }
-
-  // Every note for this period except the period's note, in path order: loose
-  // guesses and duplicates. `finer` adds the notes of shorter periods inside it.
-  relatedNotes(
-    granularity: Granularity,
-    date: Moment,
-    { finer = false }: { finer?: boolean } = {}
-  ): PeriodicNoteCachedMetadata[] {
-    const key = periodKey(granularity, date);
-    const ownPath = this.pathForPeriod(granularity, date);
-    const matches: PeriodicNoteCachedMetadata[] = [];
-    for (const entry of this.byPath.values()) {
-      if (
-        (granularity === entry.granularity ||
-          (finer && compareGranularity(entry.granularity, granularity) < 0)) &&
-        entry.filePath !== ownPath &&
-        periodKey(granularity, entry.date) === key
-      ) {
-        matches.push(entry);
-      }
-    }
-    return matches.sort((a, b) => (a.filePath < b.filePath ? -1 : 1));
   }
 
   // The note of the nearest other period that has one. Any note can be stepped

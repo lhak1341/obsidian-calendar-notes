@@ -1,118 +1,94 @@
-# Periodic Notes ⌚
+# Calendar Notes
 
-The Periodic Notes plugin expands on the idea of daily notes and introduces weekly and monthly notes.
+A calendar and periodic notes in one Obsidian plugin: daily, weekly, monthly, quarterly and yearly notes, each with its own folder, name format and template.
 
-## Weekly Notes
+Needs Obsidian 1.13 or later.
 
-### Commands
+## What it does
 
-#### Open Weekly Note
+- **Calendar pane.** Click a day or a week number to open its note, or create it. Dots show how long each note is. Hover for a page preview, right-click for the note's menu. Open the pane with the command "Open calendar".
+- **Timeline.** A label in the corner of a periodic note says which period it is ("Yesterday", "Last week"). Click it to unfold that week.
+- **Task rollover.** When today's note is created, unfinished tasks move over from the most recent daily note before it. See [Rollover](#rollover).
+- **Templates**, filled in both when the plugin creates a note and when you create an empty one yourself with a matching name.
 
-Opens the weekly note for the current week. If one doesn't exist, it will create one automatically for you.
+## Commands
 
-#### Next Weekly Note
+Each kind of note you turn on adds five commands. For daily notes:
 
-Navigates to the next weekly note chronologically. Skips over weeks with no weekly note file.
+- Open today's daily note
+- Open next daily note, Open previous daily note: creates the note if there is none
+- Jump forwards to closest daily note, Jump backwards to closest daily note: skips days without a note
 
-> **Note:** This command is only available if the active focused note is a weekly note.
+All but the first need a daily note to be the active file.
 
-#### Previous Weekly Note
+## Settings
 
-Navigates to the previous weekly note chronologically. Skips over weeks with no weekly note file.
+Each kind of note has its own page:
 
-> **Note:** This command is only available if the active focused note is a weekly note.
+| Setting | What it does |
+| --- | --- |
+| Format | The note's name, in [Moment.js format](https://momentjs.com/docs/#/displaying/format/). It can contain folders: `YYYY/MM/YYYY-MM-DD`. The page warns about a format whose names don't lead back to one date. |
+| Folder | Where new notes go. Only notes in this folder count as this kind of note. |
+| Template | The note a new one starts from. |
+| Open on startup | Opens this note when the vault opens. Only one kind can. |
 
-### Calendar Plugin Integration
+"Start week on" and "Locale" apply to the whole vault, so other plugins see them too.
 
-If you have "Week numbers" enabled from the Calendar plugin, the calendar will automatically use your weekly note settings to create a seamless experience.
+### Week numbers
 
-#### Weekly Notes are moving
+Use matching year and week tokens: `gggg-[W]ww` for your locale's weeks, or `GGGG-[W]WW` for ISO weeks. Mixing in the calendar year (`YYYY-[W]ww`) gives wrong names around New Year.
 
-If you currently use the Calendar plugin, you might be thinking "doesn't the Calendar plugin already do this?" To which the answer is: **yes**. This plugin provides the same functionality as the Calendar plugin's weekly notes. However, [weekly notes are moving away from the Calendar plugin to this one](https://github.com/liamcain/obsidian-calendar-plugin#weekly-notes-have-a-new-home).
+A weekly note always covers one row of the calendar. If your weeks start on Sunday and the format uses ISO weeks, the row is named after the ISO week of its Monday.
 
-#### Migrating
+### Dates in frontmatter
 
-If you currently use weekly notes with the Calendar plugin, your settings will automatically be migrated over and the calendar plugin still function the same way it did before.
+A note can also say which period it is for in its frontmatter, whatever it is called. This wins over its name:
 
-You can create a Daily Note either by clicking on the calendar icon in the left panel, or with the Command palette. You can also set a hotkey in Keyboard shortcuts.
+```yaml
+day: 2026-03-04
+```
 
-### Weekly Settings
+The other keys are `week` (`2026-W10`), `month` (`2026-03`), `quarter` (`2026-Q1`) and `year` (`2026`). The note still has to be in that kind's folder.
 
-| Setting  | Description                                                                                                                                                                                          |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Folder   | The folder that your weekly notes go into. It can be the same or different from your daily notes. By default they are placed in your vault root.                                                     |
-| Template | Configure a template for weekly notes. Weekly notes have slightly different template tags than daily notes. See here for the list of supported [weekly note template tags](#weekly-template-tags).          |
-| Format   | The date format for the weekly note filename. Defaults to `gggg-[W]ww`. If you use `DD` in the week format, this will refer to first day of the week (Sunday or Monday, depending on your settings), or to the Monday of that week if the format uses ISO week numbers (`GGGG`, `WW`). |
+## Rollover
 
-### Weekly Template Tags
+Off by default. Turn it on under Daily notes, and set the heading it works on (`# Plan` by default).
 
-| Tag                                                                                    | Description                                                                                                                                                                                                  |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `title`                                                                                | Works the same as the daily note `{{title}}`. It will insert the title of the note                                                                                                                           |
-| `date`, `time`                                                                         | Works the same as the daily note `{{date}}` and `{{time}}`. It will insert the date and time of the first day of the week. Useful for creating a heading (e.g. `# {{date:gggg [Week] ww}}`).                 |
-| `sunday`, `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday` | Because weekly tags refer to main days, you can refer to individual days like this `{{sunday:YYYY-MM-DD}}` to automatically insert the date for that particular day. Note, you must specify the date format! |
+- To do `[ ]`, in progress `[/]` and delegated `[>]` tasks move, with everything indented under them. Any other mark stays behind, such as done `[x]` or cancelled `[-]`.
+- A task in a callout arrives as a plain one. The callout stays.
+- Only today's note receives tasks. If something goes wrong partway, a task ends up in both notes, never in neither.
 
-## Monthly Notes
+## Template variables
 
-### Commands
+| In | Variables |
+| --- | --- |
+| Every note | `{{title}}`, `{{date}}`, `{{time}}` |
+| Daily | `{{yesterday}}`, `{{tomorrow}}`, `{{date:FORMAT}}`, `{{time:FORMAT}}`, and offsets such as `{{date+1d:FORMAT}}` |
+| Weekly | `{{monday:FORMAT}}` to `{{sunday:FORMAT}}` |
+| Monthly, quarterly, yearly | `{{month}}`, `{{quarter}}` or `{{year}}` for the note's own kind, with an optional offset and format: `{{month+1M:MMMM}}` |
 
-#### Open Monthly Note
+In an offset, `M` is months and `m` is minutes.
 
-Opens the monthly note for the current week. If one doesn't exist, it will create one automatically for you.
+## For other plugins
 
-#### Next Monthly Note
+```js
+const api = app.plugins.plugins["obsidian-calendar-notes"]?.api;
+api?.getDailyNote("2026-03-04");               // TFile or null
+await api?.getOrCreateDailyNote("2026-03-04"); // null: it failed, and the user has been told
+app.workspace.on("calendar-notes:changed", () => {}); // look again
+```
 
-Navigates to the next monthly note chronologically. Skips over weeks with no monthly note file.
+Look `api` up each time instead of keeping it: it goes away when this plugin is turned off or reloaded, and the event fires then too. The contract is in [`src/api.ts`](src/api.ts).
 
-> **Note:** This command is only available if the active focused note is a monthly note.
+## Install from source
 
-#### Previous Monthly Note
+```
+bun install
+bun run build
+```
 
-Navigates to the previous monthly note chronologically. Skips over weeks with no monthly note file.
+Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/obsidian-calendar-notes/`, then turn the plugin on in Obsidian's settings.
 
-> **Note:** This command is only available if the active focused note is a monthly note.
+## Credits
 
-### Calendar Plugin Integration
-
-Coming soon! I just have to figure out a good place to show it in the UI.
-
-### Monthly Settings
-
-| Setting  | Description                                                                                                                                                                                        |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Folder   | The folder that your monthly notes go into. It can be the same or different from your daily notes. By default they are placed in your vault root.                                                  |
-| Template | Configure a template for monthly notes. Monthly notes have slightly different template tags than daily notes. See here for the list of supported [monthly note template tags](#monthly-template-tags).     |
-| Format   | The date format for the monthly note filename. Defaults to `YYYY-MM`. If you use `DD` in the month format, this will refer to the first day of the month. |
-
-### Monthly Template Tags
-
-| Tag            | Description                                                                                                                                                                            |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`        | Works the same as the daily note `{{title}}`. It will insert the title of the note                                                                                                     |
-| `date`, `time` | Works the same as the daily note `{{date}}` and `{{time}}`. It will insert the date and time of the first day of the week. Useful for creating a heading (e.g. `# {{date:MMM YYYY}}`). |
-
----
-
-## FAQ
-
-### How do I use a variable in the folder path?
-
-If you want new daily notes to show up in the folder `Journal/2021/` for example, you can include the folder in the "Format" field. For example:
-<img width="500" alt="image" src="https://user-images.githubusercontent.com/693981/111852801-c1cd8e00-88ee-11eb-9542-b7d840239037.png">
-
-### Why the weekly note title is wrong with the week number?
-
-Depending on your locale and operating system you are using, you may have been adopting either ISO week (first week of the year is started on the first Thursday) or Week of Year (first week of the year is started on the first day). Obsidian Periodic Notes uses Week of Year by default (ww), but you can change to ISO week by using (WW) instead. For more details, please refer to [MomentJS documentation](https://momentjs.com/docs/#/displaying/format/).
-
-A weekly note always covers one row of the calendar. If your weeks start on Sunday and your format uses ISO weeks (`GGGG-[W]WW`), the row is named after the ISO week of its Monday. Earlier versions could name it after the week before: a note created by clicking a row, or by a command on a Sunday, got the previous week's number and shows up one row too high. Those notes are not renamed for you, so rename them by hand if you have any.
-
----
-
-## Sponsors 🙏
-
-A big thank you to everyone that has sponsored this project.
-
-- [Carlo Zottman](https://github.com/czottmann), creator of [Actions for Obsidian](https://actions.work/actions-for-obsidian)
-- [Brian Grohe](https://github.com/paxnovem)
-- [Ben Hong](https://github.com/bencodezen)
-
+Built on [Periodic Notes](https://github.com/liamcain/obsidian-periodic-notes) and [Calendar](https://github.com/liamcain/obsidian-calendar-plugin) by Liam Cain. MIT licensed.

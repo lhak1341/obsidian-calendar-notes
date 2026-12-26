@@ -1,21 +1,7 @@
-import type { App, DailyNotesPlugin } from "obsidian";
 import { get, type Readable } from "svelte/store";
 
 import type { Granularity, ISettings } from "src/types";
 import { granularities } from "src/types";
-
-function getDailyNotesPlugin(app: App): DailyNotesPlugin | null {
-  const installedPlugin = app.internalPlugins.getPluginById("daily-notes");
-  if (installedPlugin) {
-    return installedPlugin.instance as DailyNotesPlugin;
-  }
-  return null;
-}
-
-export function hasLegacyDailyNoteSettings(app: App): boolean {
-  const options = getDailyNotesPlugin(app)?.options || {};
-  return !!(options.format || options.folder || options.template);
-}
 
 export function getLocaleOptions() {
   const sysLocale = navigator.language?.toLowerCase();

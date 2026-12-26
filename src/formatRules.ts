@@ -1,5 +1,5 @@
 // Facts about moment format strings. Pure: no Obsidian imports, so note
-// naming, periods, suggestions and the calendar all share it.
+// naming, periods and the calendar all share it.
 
 export function removeEscapedCharacters(format: string): string {
   const withoutBrackets = format.replace(/\[[^\]]*\]/g, ""); // remove everything within brackets

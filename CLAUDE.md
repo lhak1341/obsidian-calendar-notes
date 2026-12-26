@@ -17,8 +17,6 @@ Repo-specific gotchas below.
   Rollover fills only today's note, so a scratch note with an old date never triggers it:
   point `day.folder` at a scratch folder instead (this also keeps the nearest-earlier lookup
   off other notes), and wait out the 300 ms reindex debounce before checking.
-  The date switcher can't be checked there: it needs `nldates-obsidian`, which isn't
-  installed.
 - The real vault's daily and weekly templates are Templater scripts: they prompt for a date,
   rename and move the note, and name weeks `GGGG-[w]WW`, so `week.format` must stay ISO there.
   The test vault has no Templater, so a passing check there says nothing about them. Leave
@@ -49,7 +47,7 @@ Repo-specific gotchas below.
   files aren't covered by that rule.
 - No App/Vault fake exists (see above) — pure-logic modules that need vault/plugin I/O
   should take narrow function-shaped ports as params instead (e.g. `noteCreation.ts`'s
-  `NoteCreationPorts`, `dateSuggestions.ts`'s `parseDate`), so tests stub plain functions
+  `NoteCreationPorts`, `api.ts`'s `ApiPorts`), so tests stub plain functions
   rather than building an `App`/`Vault` fake.
 - Every note-creation trigger funnels through `src/noteCreation.ts`: command, ribbon
   icon, calendar click, next/prev nav and startup auto-open via `getOrCreatePeriodicNote`
@@ -57,13 +55,11 @@ Repo-specific gotchas below.
   `periodic-notes:empty-note-created` event (-> `seed`). Hook creation-time behavior
   (template, rollover, write order, failure notices) there, not in `main.ts` or callers.
   The Obsidian side of the ports is `src/obsidianNoteCreationPorts.ts` (forwards only).
-- Two sibling repos read this plugin at runtime, so a rename here breaks them with no error in
-  this repo: `obsidian-linear-calendar` (`src/DailyNotes.ts`) reads `settings.daily` from
-  `legacySettingsCompat.ts` and creates day notes itself, and `obsidian-lhak-task`
-  (`src/obsidian/calendar-notes.ts`) calls `getOrCreatePeriodicNote`. Grep the sibling repos
-  before changing anything public on the plugin object. New uses go through `plugin.api`
-  (`src/api.ts`) and the `calendar-notes:changed` workspace event, which other plugins can
-  hear whatever the load order; a subscription on `api` would die with a reload.
+- `plugin.api` (`src/api.ts`) and the `calendar-notes:changed` workspace event are the only
+  things other plugins may use, and a change to either breaks them with no error in this repo:
+  `obsidian-linear-calendar` (`src/DailyNotes.ts`) and `obsidian-lhak-task`
+  (`src/obsidian/calendar-notes.ts`) each keep their own copy of the types. The event is on the
+  workspace because a subscription on `api` would die with a reload.
 - When a view looks again is decided in one plain module, tested directly, never in a
   `.svelte` file: `src/calendar/calendarDots.ts` for dots (`CalendarPane` only forwards
   events, the grid only says which periods are on screen), `src/timeline/timeline.ts` for a

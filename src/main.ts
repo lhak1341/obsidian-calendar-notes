@@ -1,6 +1,6 @@
 import type { Moment } from "moment";
 import { addIcon, debounce, Notice, Plugin, type TFile } from "obsidian";
-import { get, writable } from "svelte/store";
+import { get, writable, type Writable } from "svelte/store";
 
 import { createApi, type CalendarNotesApi } from "./api";
 import { PeriodicNotesCache } from "./cache";
@@ -15,22 +15,14 @@ import {
   calendarQuarterIcon,
   calendarYearIcon,
 } from "./icons";
-import { addLegacySettingsCompat, type SettingsStore } from "./legacySettingsCompat";
 import { showFileMenu } from "./modal";
 import { createNoteCreation, type NoteCreation } from "./noteCreation";
 import { obsidianNoteCreationPorts } from "./obsidianNoteCreationPorts";
 import { type ISettings, PeriodicNotesSettingsTab } from "./settings";
+import { settingsFromSaved } from "./settings/defaults";
 import { initializeLocaleConfigOnce } from "./settings/localization";
-import {
-  migrateLegacySettings,
-  type LegacyPluginData,
-} from "./settings/migrateLegacySettings";
-import {
-  findStartupNoteConfig,
-  hasLegacyDailyNoteSettings,
-} from "./settings/utils";
+import { findStartupNoteConfig } from "./settings/utils";
 import { createSettingsEffectsTracker } from "./settingsEffects";
-import { NLDNavigator } from "./switcher/navigator";
 import TimelineManager from "./timeline/manager";
 import {
   granularities,
@@ -41,7 +33,7 @@ import {
 import { isMetaPressed } from "./utils";
 
 export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNoteController {
-  public settings!: SettingsStore;
+  public settings!: Writable<ISettings>;
   private ribbonEl: HTMLElement | null = null;
 
   // For other plugins. Null until everything it uses is up, and again after unload.
@@ -71,7 +63,7 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
     addIcon(iconId("quarter"), calendarQuarterIcon);
     addIcon(iconId("year"), calendarYearIcon);
 
-    this.settings = addLegacySettingsCompat(writable<ISettings>());
+    this.settings = writable<ISettings>();
     await this.loadSettings();
     this.register(this.settings.subscribe(this.onUpdateSettings.bind(this)));
 
@@ -107,22 +99,6 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
 
     this.configureRibbonIcons();
     this.configureCommands();
-
-    this.addCommand({
-      id: "show-date-switcher",
-      name: "Show date switcher...",
-      checkCallback: (checking: boolean) => {
-        if (!this.app.plugins.getPlugin("nldates-obsidian")) {
-          return false;
-        }
-        if (checking) {
-          // Any open leaf is enough — NLDNavigator opens the target note itself and
-          // treats the active file as optional, so it needs no editor or markdown view.
-          return !!this.app.workspace.getMostRecentLeaf();
-        }
-        new NLDNavigator(this.app, this).open();
-      },
-    });
 
     this.addCommand({
       id: "open-calendar",
@@ -204,8 +180,7 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
   }
 
   async loadSettings(): Promise<void> {
-    const savedData = (await this.loadData()) as (LegacyPluginData & Partial<ISettings>) | null;
-    this.settings.set(migrateLegacySettings(savedData, hasLegacyDailyNoteSettings(this.app)));
+    this.settings.set(settingsFromSaved((await this.loadData()) as Partial<ISettings> | null));
   }
 
   private async onUpdateSettings(newSettings: ISettings): Promise<void> {
@@ -217,8 +192,6 @@ export default class PeriodicNotesPlugin extends Plugin implements IPeriodicNote
       this.configureRibbonIcons();
     }
     this.refreshIndexSoon();
-
-    this.app.workspace.trigger("periodic-notes:settings-updated");
   }
 
   public async activateCalendarView(): Promise<void> {

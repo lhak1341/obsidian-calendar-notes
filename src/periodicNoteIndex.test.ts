@@ -118,9 +118,8 @@ describe("what belongs", () => {
       if (how === "rebuild") index.rebuild(files);
       else for (const file of files) index.update(file, how);
 
-      expect(index.relatedNotes("day", moment("2026-03-04")).map((m) => m.filePath)).toEqual([
-        "Daily/2026-03-04 a.md",
-      ]);
+      const taken = files.map(({ path }) => path).filter((path) => index.find(path));
+      expect(taken).toEqual(["Daily/2026-03-04 a.md"]);
     }
   );
 
@@ -163,7 +162,6 @@ describe("history", () => {
       size: index.size(),
       day3: index.pathForPeriod("day", moment("2026-03-03")),
       day6: index.pathForPeriod("day", moment("2026-03-06")),
-      related: index.relatedNotes("day", moment("2026-03-04")).map((m) => m.filePath),
       before: index.findNearestBefore("day", moment("2026-03-04"))?.filePath,
       after: index.findAdjacent(found(index, "Daily/2026-03-04.md"), "forwards")?.filePath,
     });
@@ -177,7 +175,6 @@ describe("history", () => {
       size: 7,
       day3: "Daily/2026-03-03.md",
       day6: "Daily/x/2026-03-06.md",
-      related: ["Daily/2026-03-04 notes.md", "Daily/Archive/2026-03-04.md"],
       before: "Daily/2026-03-03.md",
       after: "Daily/x/2026-03-06.md",
     };
@@ -363,27 +360,5 @@ describe("neighbours", () => {
 
     expect(index.findAdjacent(found(index, loose), "forwards")?.filePath).toBe("2024-01-20.md");
     expect(index.findAdjacent(found(index, loose), "backwards")?.filePath).toBe("2024-01-10.md");
-  });
-});
-
-describe("related notes", () => {
-  const settings = settingsWith({ week: on(), month: on() });
-  const paths = (index: PeriodicNoteIndex, granularity: "day" | "week" | "month", finer?: boolean) =>
-    index.relatedNotes(granularity, moment("2024-01-15"), { finer }).map((m) => m.filePath);
-
-  it("are the loose guesses and duplicates, not the period's note", () => {
-    const index = indexOf(["2024-01-15.md", "b/2024-01-15.md", "2024-01-15 Meeting.md", "2024-01-16.md"]);
-
-    expect(paths(index, "day")).toEqual(["2024-01-15 Meeting.md", "b/2024-01-15.md"]);
-  });
-
-  it("add the notes of shorter periods inside it only when asked", () => {
-    const index = indexOf(
-      ["2024-01-15.md", "2024-01-16 Meeting.md", "2024-01-23.md", "2024-W03.md", "b/2024-W03.md", "2024-01.md"],
-      settings
-    );
-
-    expect(paths(index, "week")).toEqual(["b/2024-W03.md"]);
-    expect(paths(index, "week", true)).toEqual(["2024-01-15.md", "2024-01-16 Meeting.md", "b/2024-W03.md"]);
   });
 });
