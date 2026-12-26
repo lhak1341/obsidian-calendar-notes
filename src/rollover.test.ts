@@ -37,9 +37,37 @@ describe("extractUnfinishedBlocks", () => {
     expect(extractUnfinishedBlocks(content, "# Plan")).toEqual([]);
   });
 
-  it("treats any non-x marker as unfinished", () => {
-    expect(extractUnfinishedBlocks("# Plan\n- [/] In progress", "# Plan")).toEqual([
-      "- [/] In progress",
+  it.each([" ", "/", "<", ">"])("takes a task marked [%s]", (marker) => {
+    const task = `- [${marker}] Task`;
+    expect(extractUnfinishedBlocks(`# Plan\n${task}`, "# Plan")).toEqual([task]);
+  });
+
+  it.each(["x", "X", "-", "!", "?"])("leaves a task marked [%s]", (marker) => {
+    expect(extractUnfinishedBlocks(`# Plan\n- [${marker}] Task`, "# Plan")).toEqual([]);
+  });
+
+  it.each(["*", "+", "1.", "12)"])("takes a task in a list written with %s", (bullet) => {
+    const task = `${bullet} [ ] Task\n    - [ ] Sub task`;
+    expect(extractUnfinishedBlocks(`# Plan\n${task}\n${bullet} [x] Done`, "# Plan")).toEqual([task]);
+  });
+
+  it("takes tasks out of a callout, each with what is indented under it", () => {
+    const content = [
+      "# Plan",
+      "> [!todo] Errands",
+      "> - [ ] Task A",
+      ">   - [x] Sub task",
+      "> - [x] Task B",
+      "> - [ ] Task C",
+      "- [ ] Task D",
+      "> - [ ] Task E",
+    ].join("\n");
+
+    expect(extractUnfinishedBlocks(content, "# Plan")).toEqual([
+      "> - [ ] Task A\n>   - [x] Sub task",
+      "> - [ ] Task C",
+      "- [ ] Task D",
+      "> - [ ] Task E",
     ]);
   });
 
@@ -75,6 +103,14 @@ describe("removeBlocks", () => {
     expect(removeBlocks(content, "# Plan", ["- [ ] A", "- [ ] B", "- [ ] C"])).toBe(content);
   });
 
+  it("takes a task out of its callout and leaves the callout", () => {
+    const content = "# Plan\n> [!todo] Errands\n> - [ ] A\n>   - [ ] Sub\n> - [x] B";
+
+    expect(removeBlocks(content, "# Plan", ["> - [ ] A\n>   - [ ] Sub"])).toBe(
+      "# Plan\n> [!todo] Errands\n> - [x] B"
+    );
+  });
+
   it("removes one occurrence per block given", () => {
     expect(removeBlocks("# Plan\n- [ ] A\n- [ ] A", "# Plan", ["- [ ] A"])).toBe("# Plan\n- [ ] A");
   });
@@ -91,7 +127,7 @@ describe("insertRolledOverItems", () => {
   it("appends items to the bottom of an existing section", () => {
     const content = ["# Plan", "- [ ] Existing", "", "# Notes"].join("\n");
 
-    const result = insertRolledOverItems(content, "# Plan", "- [ ] Rolled over");
+    const result = insertRolledOverItems(content, "# Plan", ["- [ ] Rolled over"]);
 
     expect(result).toBe(
       ["# Plan", "- [ ] Existing", "", "- [ ] Rolled over", "# Notes"].join("\n")
@@ -101,7 +137,7 @@ describe("insertRolledOverItems", () => {
   it("inserts directly under an empty section", () => {
     const content = ["# Plan", "", "# Notes"].join("\n");
 
-    const result = insertRolledOverItems(content, "# Plan", "- [ ] Rolled over");
+    const result = insertRolledOverItems(content, "# Plan", ["- [ ] Rolled over"]);
 
     expect(result).toBe(["# Plan", "", "- [ ] Rolled over", "# Notes"].join("\n"));
   });
@@ -109,13 +145,27 @@ describe("insertRolledOverItems", () => {
   it("appends a new heading and section when the heading is missing", () => {
     const content = "# Notes\nSome notes";
 
-    const result = insertRolledOverItems(content, "# Plan", "- [ ] Rolled over");
+    const result = insertRolledOverItems(content, "# Plan", ["- [ ] Rolled over"]);
 
     expect(result).toBe("# Notes\nSome notes\n\n# Plan\n- [ ] Rolled over\n");
   });
 
   it("is a no-op when there's nothing to insert", () => {
     const content = "# Plan\n";
-    expect(insertRolledOverItems(content, "# Plan", "")).toBe(content);
+    expect(insertRolledOverItems(content, "# Plan", [])).toBe(content);
+  });
+
+  it("writes a callout's task as a plain one", () => {
+    const blocks = ["> - [ ] A\n>   - [ ] Sub", ">> 1. [ ] B"];
+
+    expect(insertRolledOverItems("# Plan", "# Plan", blocks)).toBe(
+      "# Plan\n- [ ] A\n  - [ ] Sub\n1. [ ] B"
+    );
+  });
+
+  it("keeps a quote that belongs to the task", () => {
+    expect(insertRolledOverItems("# Plan", "# Plan", ["- [ ] A\n  > Quote", "> - [ ] B\n>   > Quote"])).toBe(
+      "# Plan\n- [ ] A\n  > Quote\n- [ ] B\n  > Quote"
+    );
   });
 });

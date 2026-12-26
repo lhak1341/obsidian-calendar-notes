@@ -310,6 +310,16 @@ describe("rollover", () => {
     expect(source.text).toContain("Carry me");
   });
 
+  it("moves a callout's task out as a plain one, and leaves cancelled tasks behind", async () => {
+    const { ports, source } = portsWithSource("# Plan\n> [!todo] Errands\n> - [ ] Carry me\n- [-] Dropped");
+
+    await setup(ports, ROLLOVER).getOrCreate("day", moment(TODAY));
+
+    expect(createdContents(ports)).toContain("\n- [ ] Carry me");
+    expect(createdContents(ports)).not.toContain("Dropped");
+    expect(source.text).toBe("# Plan\n> [!todo] Errands\n- [-] Dropped");
+  });
+
   it("keeps what was written to the source while the note was being created", async () => {
     const { ports, source } = portsWithSource("# Plan\n- [ ] Carry me\n- [ ] Edited");
     vi.mocked(ports.createNote).mockImplementation(async (path) => {

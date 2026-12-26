@@ -2,7 +2,9 @@
 // note's copy of the same section. Pure string manipulation so it's testable
 // without touching the vault.
 
-const CHECKBOX_RE = /^(\s*)-\s\[([^\]])\]/;
+// Any list item with a checkbox, once the quote marks of a callout are off.
+const CHECKBOX_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([^\]])\]/;
+const QUOTE_MARK_RE = /^\s*>\s?/;
 const HEADING_RE = /^(#+)\s/;
 
 function indentOf(line: string): number {
@@ -14,8 +16,25 @@ function headingLevel(line: string): number | null {
   return match ? match[1].length : null;
 }
 
-function isUnfinished(marker: string): boolean {
-  return marker.toLowerCase() !== "x";
+// To do, in progress, scheduled and delegated. The same open states as
+// obsidian-lhak-task; anything else, such as cancelled `[-]`, stays where it is.
+const UNFINISHED_MARKERS = [" ", "/", "<", ">"];
+
+// How many quotes or callouts deep a line is.
+function quoteDepth(line: string): number {
+  let depth = 0;
+  for (let rest = line; QUOTE_MARK_RE.test(rest); rest = rest.replace(QUOTE_MARK_RE, "")) depth++;
+  return depth;
+}
+
+// The line without its outermost `depth` quote marks, or null if it has fewer.
+function unquote(line: string, depth: number): string | null {
+  let rest = line;
+  for (let i = 0; i < depth; i++) {
+    if (!QUOTE_MARK_RE.test(rest)) return null;
+    rest = rest.replace(QUOTE_MARK_RE, "");
+  }
+  return rest;
 }
 
 // Finds [headingLineIndex, sectionEndIndex) for the first line that matches
@@ -51,12 +70,14 @@ interface Block {
 
 // Groups section lines into top-level blocks. A checkbox line's block also
 // swallows every following line indented deeper than it (nested checkboxes,
-// notes, etc.), so the whole subtree travels together.
+// notes, etc.), so the whole subtree travels together. In a callout, only lines
+// of that callout can belong to it.
 function groupBlocks(lines: string[]): Block[] {
   const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {
-    const checkboxMatch = lines[i].match(CHECKBOX_RE);
+    const depth = quoteDepth(lines[i]);
+    const checkboxMatch = (unquote(lines[i], depth) ?? "").match(CHECKBOX_RE);
     if (!checkboxMatch) {
       blocks.push({ start: i, end: i + 1, unfinished: false });
       i++;
@@ -64,9 +85,11 @@ function groupBlocks(lines: string[]): Block[] {
     }
 
     const indent = checkboxMatch[1].length;
-    const unfinished = isUnfinished(checkboxMatch[2]);
+    const unfinished = UNFINISHED_MARKERS.includes(checkboxMatch[2]);
     let end = i + 1;
-    while (end < lines.length && lines[end].trim() !== "" && indentOf(lines[end]) > indent) {
+    while (end < lines.length) {
+      const line = unquote(lines[end], depth);
+      if (line === null || line.trim() === "" || indentOf(line) <= indent) break;
       end++;
     }
     blocks.push({ start: i, end, unfinished });
@@ -113,23 +136,33 @@ export function removeBlocks(content: string, heading: string, blocks: string[])
   ].join("\n");
 }
 
-// Inserts `itemsText` at the bottom of `heading`'s section in `content`. If
-// the heading isn't present, appends a new "heading + items" block at the
-// end of the file instead, so items are never silently dropped.
-export function insertRolledOverItems(content: string, heading: string, itemsText: string): string {
-  if (!itemsText) return content;
+// A block out of its callout: the quote marks its first line has come off every
+// line, and a quote inside the task stays.
+function asPlainLines(block: string): string[] {
+  const lines = block.split("\n");
+  const depth = quoteDepth(lines[0]);
+  return lines.map((line) => unquote(line, depth) ?? line);
+}
+
+// Inserts the blocks at the bottom of `heading`'s section in `content`, as plain
+// tasks even if they came from a callout. If the heading isn't present, appends a
+// new "heading + items" block at the end of the file instead, so items are never
+// silently dropped.
+export function insertRolledOverItems(content: string, heading: string, blocks: string[]): string {
+  if (!blocks.length) return content;
+  const items = blocks.flatMap(asPlainLines);
 
   const lines = content.split("\n");
   const section = findSection(lines, heading);
 
   if (!section) {
     const trimmed = content.replace(/\n+$/, "");
-    return `${trimmed}\n\n${heading}\n${itemsText}\n`;
+    return `${trimmed}\n\n${heading}\n${items.join("\n")}\n`;
   }
 
   const newLines = [
     ...lines.slice(0, section.sectionEnd),
-    ...itemsText.split("\n"),
+    ...items,
     ...lines.slice(section.sectionEnd),
   ];
 

@@ -118,7 +118,7 @@ export function createNoteCreation(
     const blocks = extractUnfinishedBlocks(source, heading);
     if (!blocks.length) return { contents, rolloverSource: null };
     return {
-      contents: insertRolledOverItems(contents, heading, blocks.join("\n")),
+      contents: insertRolledOverItems(contents, heading, blocks),
       rolloverSource: { path, heading, blocks },
     };
   }

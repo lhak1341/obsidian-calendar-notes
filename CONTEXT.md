@@ -44,8 +44,10 @@ that says which period it is, relative to today where that reads naturally ("Yes
 _Avoid_: complication
 
 **Rollover** — moving unfinished tasks out of the nearest earlier day note and into today's,
-when today's note is created or seeded. Only today's note receives them: a note made for a
-past or future day never takes tasks from another note. Exactly the tasks that were copied
+when today's note is created or seeded. Unfinished means to do `[ ]`, in progress `[/]`,
+scheduled `[<]` or delegated `[>]`; any other mark, such as cancelled `[-]`, stays behind. A task
+in a callout arrives as a plain one, and the callout stays. Only today's note receives them: a
+note made for a past or future day never takes tasks from another note. Exactly the tasks that were copied
 are removed from the earlier note, and only once the new note holds them; whatever was
 written there in the meantime stays. If something fails, a task ends up in both notes, never
 in neither.

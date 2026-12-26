@@ -19,6 +19,11 @@ Repo-specific gotchas below.
   off other notes), and wait out the 300 ms reindex debounce before checking.
   The date switcher can't be checked there: it needs `nldates-obsidian`, which isn't
   installed.
+- The real vault's daily and weekly templates are Templater scripts: they prompt for a date,
+  rename and move the note, and name weeks `GGGG-[w]WW`, so `week.format` must stay ISO there.
+  The test vault has no Templater, so a passing check there says nothing about them. Leave
+  creating today's note in the real vault to the user: it blocks on the prompt and rollover
+  moves real tasks.
 - In a live check, change week start and locale through
   `p.settingsTab.setControlValue("vault:weekStart", "monday")`, the path the UI takes; to undo,
   set `"locale"` / `"system-default"`, then `app.vault.setConfig(key, undefined)` if the key
@@ -52,6 +57,11 @@ Repo-specific gotchas below.
   `periodic-notes:empty-note-created` event (-> `seed`). Hook creation-time behavior
   (template, rollover, write order, failure notices) there, not in `main.ts` or callers.
   The Obsidian side of the ports is `src/obsidianNoteCreationPorts.ts` (forwards only).
+- Two sibling repos read this plugin at runtime, so a rename here breaks them with no error in
+  this repo: `obsidian-linear-calendar` (`src/DailyNotes.ts`) reads `settings.daily` from
+  `legacySettingsCompat.ts` and creates day notes itself, and `obsidian-lhak-task`
+  (`src/obsidian/calendar-notes.ts`) calls `getOrCreatePeriodicNote`. Grep the sibling repos
+  before changing anything public on the plugin object.
 - When a view looks again is decided in one plain module, tested directly, never in a
   `.svelte` file: `src/calendar/calendarDots.ts` for dots (`CalendarPane` only forwards
   events, the grid only says which periods are on screen), `src/timeline/timeline.ts` for a
